@@ -24,6 +24,14 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // For installing on your own TV. Not debuggable, so ART can precompile it: Compose is several
+        // times slower in a debug build. Signed with the debug key, so it updates a debug install in
+        // place (keeping its data), and must not be published.
+        create("sideload") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 
     compileOptions {

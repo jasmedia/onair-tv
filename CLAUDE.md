@@ -29,8 +29,11 @@ standing in for the playlist host. The ViewModel tests set `Dispatchers.Main` to
 `UnconfinedTestDispatcher` and wait for loads by joining `viewModelScope`'s child jobs, since
 `download` runs on the real `Dispatchers.IO`. There is no linter configured (no ktlint/detekt).
 
-To sideload onto a real Google TV: `adb connect <tv-ip>:5555` then `./gradlew installDebug` (see
-README for the developer-options / pairing steps).
+To sideload onto a real Google TV: `adb connect <tv-ip>:5555` then `./gradlew installSideload` (see
+README for the developer-options / pairing steps). The `sideload` build type is `release` signed with
+the debug key: it isn't debuggable, so ART can precompile it. After each install run
+`adb shell cmd package compile -m speed -f dev.onairtv.app` (`speed-profile` isn't enough: the bundled
+profile doesn't cover our screens). Judge UI smoothness on that, never on a debug build.
 
 ## Running in the emulator
 
