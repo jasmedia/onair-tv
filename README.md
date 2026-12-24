@@ -144,10 +144,15 @@ stateDiagram-v2
 3. Find the TV's IP address under **Settings → Network**. Then, from your computer:
    ```bash
    adb connect <tv-ip>:5555        # accept the prompt on the TV
-   ./gradlew installDebug          # or: adb install app/build/outputs/apk/debug/app-debug.apk
+   ./gradlew installSideload       # or: adb install -r app/build/outputs/apk/sideload/app-sideload.apk
+   # precompile the app (about a minute); repeat after every install, or the UI stutters at first
+   adb shell cmd package compile -m speed -f dev.onairtv.app
    ```
    Newer Google TV builds may use a pairing code instead. In that case run `adb pair <ip>:<port>`
    with the code shown on the TV, then `adb connect`.
+
+   `installDebug` works too, but debug builds are noticeably slower on a TV. Both are signed with your
+   local debug key, so either one updates the other and keeps your playlists.
 
 ## Notes
 
