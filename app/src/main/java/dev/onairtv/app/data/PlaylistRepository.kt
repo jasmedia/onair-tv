@@ -114,8 +114,8 @@ class PlaylistRepository(context: Context) {
         channels: List<Channel>,
         now: Long = System.currentTimeMillis(),
     ): EpgGuide? = withContext(Dispatchers.IO) {
-        pruneEpgCache()
         val file = epgFile(epgUrl)
+        pruneEpgCache(now, keep = file)
         if (!file.exists() || now - file.lastModified() > EPG_MAX_AGE_MILLIS) {
             try {
                 downloadEpg(epgUrl, file)
@@ -141,10 +141,16 @@ class PlaylistRepository(context: Context) {
         }
     }
 
-    /** Deletes guides nothing has asked for in a week. */
-    suspend fun pruneEpgCache() = withContext(Dispatchers.IO) {
-        val cutoff = System.currentTimeMillis() - EPG_PRUNE_AGE_MILLIS
-        epgDir.listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
+    /**
+     * Deletes guides that haven't been refreshed in a week, except [keep]: the guide being loaded
+     * is still the fallback if its refresh fails, however old it is.
+     */
+    suspend fun pruneEpgCache(
+        now: Long = System.currentTimeMillis(),
+        keep: File? = null,
+    ) = withContext(Dispatchers.IO) {
+        val cutoff = now - EPG_PRUNE_AGE_MILLIS
+        epgDir.listFiles()?.forEach { if (it != keep && it.lastModified() < cutoff) it.delete() }
         Unit
     }
 
