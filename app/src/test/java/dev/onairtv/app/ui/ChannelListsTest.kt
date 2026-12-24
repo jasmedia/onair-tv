@@ -1,11 +1,13 @@
 package dev.onairtv.app.ui
 
+import android.view.KeyEvent
 import dev.onairtv.app.ALL_CHANNELS
 import dev.onairtv.app.FAVORITES
 import dev.onairtv.app.PlaylistState
 import dev.onairtv.app.data.Channel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -80,6 +82,36 @@ class ChannelListsTest {
     fun zapOnSingleChannelStaysPut() {
         assertEquals(0, zapPosition(0, 1, 1))
         assertEquals(0, zapPosition(0, -1, 1))
+    }
+
+    @Test
+    fun numberKeysMapToDigits() {
+        assertEquals(0, digitForKeyCode(KeyEvent.KEYCODE_0))
+        assertEquals(9, digitForKeyCode(KeyEvent.KEYCODE_9))
+        assertEquals(0, digitForKeyCode(KeyEvent.KEYCODE_NUMPAD_0))
+        assertEquals(9, digitForKeyCode(KeyEvent.KEYCODE_NUMPAD_9))
+        assertNull(digitForKeyCode(KeyEvent.KEYCODE_DPAD_UP))
+        assertNull(digitForKeyCode(KeyEvent.KEYCODE_STAR))
+    }
+
+    @Test
+    fun dialingAppendsUntilComplete() {
+        assertEquals("1", dialDigit("", 1, 250))
+        assertEquals("12", dialDigit("1", 2, 250))
+        assertFalse(isDialComplete("12", 250))
+        assertTrue(isDialComplete("125", 250))
+        assertEquals("7", dialDigit("999", 7, 250))
+        assertTrue(isDialComplete("5", 9))
+    }
+
+    @Test
+    fun dialedNumberIsOneBased() {
+        assertEquals(0, dialedPosition("1", 250))
+        assertEquals(249, dialedPosition("250", 250))
+        assertEquals(4, dialedPosition("005", 250))
+        assertNull(dialedPosition("0", 250))
+        assertNull(dialedPosition("251", 250))
+        assertNull(dialedPosition("", 250))
     }
 
     @Test

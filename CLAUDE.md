@@ -123,6 +123,10 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   the player's `onKeyEvent` returns `false` so the rows get the D-pad. Back is handled in the overlay's
   `onPreviewKeyEvent`, not a `BackHandler`: with a row focused, Compose consumes Back to move focus
   out of it, so the back dispatcher never fires.
+- **Number keys.** `PlayerScreen` collects digits in `dialed` and jumps to that 1-based position in
+  the *current* `channels` list (the number `ChannelRow` shows, not a playlist-wide one). The rules
+  are pure helpers under test (`digitForKeyCode`, `dialDigit`, `isDialComplete`, `dialedPosition`).
+  Digits are handled before the `showList` check, so they also work from the in-player list.
 - **EPG ("now / next").** A second, independent flow: `MainViewModel.guide: StateFlow<EpgGuide>`,
   loaded by its own `epgJob` at the end of `open`'s load job, never a field on `PlaylistState.Ready`
   — a guide that fails or is slow cannot then break or delay the playlist. The guide URL comes from
