@@ -39,9 +39,13 @@ class EpgGuide internal constructor(
 /** XMLTV ids are compared case-insensitively; providers are inconsistent about capitals. */
 internal fun epgIdKey(value: String): String = value.trim().lowercase()
 
+/** Channels a playlist and a guide call by different names, as reduced by [epgNameKey]. */
+private val NAME_ALIASES = mapOf("sunsurya" to "surya")
+
 /**
  * A display name reduced to what two sources are likely to agree on: letters and digits only.
- * `"Asianet News (720p) HD"` and `"Asianet News"` both become `"asianetnews"`.
+ * `"Asianet News (720p) HD"` and `"Asianet News"` both become `"asianetnews"`, and `"Amrita TV"`
+ * and `"AMRITA"` both become `"amrita"`.
  */
 internal fun epgNameKey(value: String): String = buildString {
     for (c in value) {
@@ -51,7 +55,10 @@ internal fun epgNameKey(value: String): String = buildString {
             c == '(' -> return@buildString
         }
     }
-}.removeSuffix("hd").removeSuffix("sd").ifEmpty { value.trim().lowercase() }
+}.removeSuffix("hd").removeSuffix("sd")
+    .let { key -> key.removeSuffix("tv").ifEmpty { key } } // a channel called just "TV" keeps its name
+    .let { key -> NAME_ALIASES[key] ?: key }
+    .ifEmpty { value.trim().lowercase() }
 
 /**
  * A linear scan, deliberately: these lists hold a day's programmes for one channel (a few dozen),

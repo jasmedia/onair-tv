@@ -101,6 +101,21 @@ class EpgTest {
         assertEquals("+++", epgNameKey("+++"))
     }
 
+    @Test
+    fun nameKeysIgnoreATrailingTv() {
+        assertEquals(epgNameKey("AMRITA"), epgNameKey("Amrita TV (720p)"))
+        assertEquals(epgNameKey("KAIRALI"), epgNameKey("Kairali TV HD"))
+        // Only at the end, and never the whole name.
+        assertEquals("tv9", epgNameKey("TV 9"))
+        assertEquals("tv", epgNameKey("TV"))
+    }
+
+    @Test
+    fun nameKeysResolveKnownAliases() {
+        assertEquals(epgNameKey("SURYA HD"), epgNameKey("Sun Surya HD (1080p)"))
+        assertEquals(epgNameKey("SURYA TV"), epgNameKey("Sun Surya HD (1080p)"))
+    }
+
     // ---- nowNextIn ------------------------------------------------------------------------
 
     private val schedule = listOf(
