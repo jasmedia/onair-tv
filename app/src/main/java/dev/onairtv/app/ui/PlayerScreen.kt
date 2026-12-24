@@ -1,5 +1,6 @@
 package dev.onairtv.app.ui
 
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -73,6 +75,9 @@ import dev.onairtv.app.data.DEFAULT_USER_AGENT
 import dev.onairtv.app.data.NowNext
 import kotlinx.coroutines.delay
 
+/** How long to wait for another digit before switching to the typed channel number. */
+private const val DIAL_TIMEOUT_MS = 2_000L
+
 private enum class Status { Loading, Playing, Failed }
 
 @OptIn(UnstableApi::class)
@@ -103,6 +108,8 @@ fun PlayerScreen(
     var showList by remember { mutableStateOf(false) }
     // Set on an OK key-down that started here, so its key-up opens the list (unless it became a hold).
     var okPending by remember { mutableStateOf(false) }
+    // Channel number being typed with the remote's number keys; empty when none is.
+    var dialed by remember { mutableStateOf("") }
 
     val currentChannel by rememberUpdatedState(channel)
     val onStarted by rememberUpdatedState(onChannelStarted)
@@ -166,6 +173,8 @@ fun PlayerScreen(
     }
 
     BackHandler(onBack = onExit)
+    // Declared after the exit handler, so it wins: Back drops a half-typed number first.
+    BackHandler(enabled = dialed.isNotEmpty()) { dialed = "" }
 
     val keyFocus = remember { FocusRequester() }
     // The list takes focus while open; give it back to the player when the list closes.
@@ -178,6 +187,23 @@ fun PlayerScreen(
         onPositionChange(zapPosition(position, delta, channels.size))
     }
 
+    /** Ends number entry, switching to the typed channel if there is one. */
+    fun commitDial() {
+        val target = dialedPosition(dialed, channels.size)
+        dialed = ""
+        if (target == null) return
+        if (target != position) onPositionChange(target) else overlayNonce++
+    }
+
+    // Switch at once when no more digits fit, else after a pause. A full-length number that isn't
+    // in the list stays up for that pause too, so its "No channel" message can be read.
+    LaunchedEffect(dialed) {
+        if (dialed.isEmpty()) return@LaunchedEffect
+        val complete = isDialComplete(dialed, channels.size)
+        if (!complete || dialedPosition(dialed, channels.size) == null) delay(DIAL_TIMEOUT_MS)
+        commitDial()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -185,6 +211,15 @@ fun PlayerScreen(
             .focusRequester(keyFocus)
             .focusable()
             .onKeyEvent { event ->
+                // Number keys work with the list open too: they close it and start dialing.
+                val digit = digitForKeyCode(event.nativeKeyEvent.keyCode)
+                if (digit != null) {
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                        showList = false
+                        dialed = dialDigit(dialed, digit, channels.size)
+                    }
+                    return@onKeyEvent true
+                }
                 // While the list is open its rows own the D-pad (these events bubble up from them).
                 if (showList) return@onKeyEvent false
                 val isOk = event.key == Key.DirectionCenter || event.key == Key.Enter ||
@@ -199,11 +234,15 @@ fun PlayerScreen(
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 val repeat = event.nativeKeyEvent.repeatCount
                 when (event.key) {
-                    Key.DirectionUp, Key.ChannelDown -> { zap(-1); true }
-                    Key.DirectionDown, Key.ChannelUp -> { zap(+1); true }
+                    Key.DirectionUp, Key.ChannelDown -> { dialed = ""; zap(-1); true }
+                    Key.DirectionDown, Key.ChannelUp -> { dialed = ""; zap(+1); true }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        if (repeat == 0) okPending = true
-                        if (repeat == 1) {
+                        // While a number is being typed, OK confirms it and does nothing else.
+                        if (repeat == 0) {
+                            okPending = dialed.isEmpty()
+                            if (!okPending) commitDial()
+                        }
+                        if (repeat == 1 && okPending) {
                             okPending = false
                             onToggleFavorite(channel)
                             overlayNonce++
@@ -266,6 +305,42 @@ fun PlayerScreen(
                 },
                 onToggleFavorite = onToggleFavorite,
                 onDismiss = { showList = false },
+            )
+        }
+
+        if (dialed.isNotEmpty()) {
+            DialOverlay(
+                dialed = dialed,
+                channels = channels,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+        }
+    }
+}
+
+/** The channel number being typed, with the name of the channel it would switch to. */
+@Composable
+private fun DialOverlay(dialed: String, channels: List<Channel>, modifier: Modifier = Modifier) {
+    val match = dialedPosition(dialed, channels.size)?.let { channels[it] }
+    Column(
+        modifier = modifier
+            .padding(32.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black.copy(alpha = 0.75f))
+            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .widthIn(max = 320.dp),
+        horizontalAlignment = Alignment.End,
+    ) {
+        Text(dialed, style = MaterialTheme.typography.displayMedium, color = Color.White)
+        val label = match?.name
+            ?: if (isDialComplete(dialed, channels.size)) "No channel $dialed" else null
+        if (label != null) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (match != null) Color(0xFFB0B8C8) else Color(0xFFFF8A80),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -487,5 +562,24 @@ private fun ExoPlayer.playChannel(channel: Channel, forceHls: Boolean) {
 
 /** The position [delta] channels away from [position], wrapping around both ends of the list. */
 internal fun zapPosition(position: Int, delta: Int, size: Int): Int = (position + delta).mod(size)
+
+/** The digit a number key (main row or numpad) types, or null for any other key. */
+internal fun digitForKeyCode(keyCode: Int): Int? = when (keyCode) {
+    in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_0
+    in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> keyCode - KeyEvent.KEYCODE_NUMPAD_0
+    else -> null
+}
+
+/** True once [dialed] has as many digits as the highest channel number in a list of [size]. */
+internal fun isDialComplete(dialed: String, size: Int): Boolean =
+    dialed.length >= size.toString().length
+
+/** [dialed] with [digit] typed after it, starting a new number if it was already complete. */
+internal fun dialDigit(dialed: String, digit: Int, size: Int): String =
+    if (isDialComplete(dialed, size)) "$digit" else "$dialed$digit"
+
+/** The list position of the 1-based channel number [dialed], or null if the list has no such channel. */
+internal fun dialedPosition(dialed: String, size: Int): Int? =
+    dialed.toIntOrNull()?.takeIf { it in 1..size }?.minus(1)
 
 internal fun isHlsUrl(url: String): Boolean = url.contains(".m3u8", ignoreCase = true)

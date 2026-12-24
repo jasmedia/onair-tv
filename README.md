@@ -28,6 +28,8 @@ full-screen with remote-control zapping.
   before. The guide is cached and refreshed every 6 hours.
 - Full-screen playback:
   - ▲/▼ or CH+/CH− switch channels. Quick presses are debounced.
+  - Number keys jump to a channel by the number shown in the list. It switches after 2 seconds, or
+    at once on OK or when the last possible digit is typed; Back cancels.
   - OK opens a mini channel list over the video, focused on the current channel. Pick one with
     OK; Back or ◀ closes it. Info shows the channel banner.
   - Hold OK to add or remove the channel from favorites (in the mini list too).
