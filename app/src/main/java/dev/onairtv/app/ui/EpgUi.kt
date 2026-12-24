@@ -63,7 +63,11 @@ internal fun rememberNowNext(epg: EpgSource, channel: Channel): NowNext? {
     return remember(epg.guide, channel, at) { epg.guide.nowNext(channel, at) }
 }
 
-/** Two lines of "what's on": the programme, how much is left, a progress bar, and what follows. */
+/**
+ * Two lines of "what's on": the programme, how much is left, a progress bar, and what follows.
+ *
+ * The text sets no colour of its own: it inherits the row's, which inverts when the row is focused.
+ */
 @Composable
 internal fun NowNextSupporting(nowNext: NowNext?, at: Long, fallback: String) {
     val now = nowNext?.now
@@ -85,7 +89,6 @@ internal fun NowNextSupporting(nowNext: NowNext?, at: Long, fallback: String) {
                 Text(
                     remainingLabel(at, now.stop),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -101,7 +104,6 @@ internal fun NowNextSupporting(nowNext: NowNext?, at: Long, fallback: String) {
             Text(
                 "→ ${next.title}",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
