@@ -241,6 +241,20 @@ class PlaylistRepositoryTest {
     }
 
     @Test
+    fun aFailedRefreshKeepsAGuideOldEnoughToPruneButDropsUnusedOnes() = runTest {
+        val repo = PlaylistRepository(context)
+        server.enqueue(MockResponse().setBody(xmltv("One.x", "Unused")))
+        server.enqueue(MockResponse().setBody(xmltv("One.x", "Very Stale")))
+        server.enqueue(MockResponse().setResponseCode(500))
+        repo.epgGuide(url("/unused.xml"), oneChannel, now)
+        repo.epgGuide(url("/g.xml"), oneChannel, now)
+        epgCacheFiles().forEach { it.setLastModified(now - EPG_PRUNE_AGE_MILLIS - 1_000) }
+
+        assertEquals("Very Stale", nowTitle(repo.epgGuide(url("/g.xml"), oneChannel, now)))
+        assertEquals(1, epgCacheFiles().size)
+    }
+
+    @Test
     fun anEpgFailureWithNoCacheReturnsNullRatherThanThrowing() = runTest {
         val repo = PlaylistRepository(context)
         server.enqueue(MockResponse().setResponseCode(500))
