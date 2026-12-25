@@ -148,9 +148,11 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   layout and movement rules are pure functions in `GuideGrid.kt`, under test. The preview starts the
   last-watched channel by itself, also at launch.
 - **Grid view.** `MainViewModel.gridView` (saved, off by default, switched from the side menu while on
-  TV) makes `GuidePane` draw tiles, `GRID_COLUMNS` to a `LazyColumn` line, instead of the timeline or
-  list. It's still the same single focusable, and `GuideFocus.row` is still a channel's position, not
-  a line; `listState` counts lines, so `OnAirTvApp` makes a new one when the view changes.
+  TV) makes `GuidePane` draw tiles in a `LazyVerticalGrid` with its own `gridState`, instead of the
+  timeline or list. It's still the same single focusable, and `GuideFocus.row` is still a channel's
+  position, not a line. A line of tiles takes a TV longer than the 50 ms between key repeats, so holding
+  ▲/▼ is paced (`LINE_HOLD_MILLIS`) and `LinePrefetch` gets the next lines ready in between: Compose's
+  own prefetch doesn't run for D-pad jumps.
 - **Player panels.** `PlayerScreen` holds one `Panel` (`None`, `Bar`, `Channels`, `Options`), opened
   with OK, ◀ and ▶. While one is open the player's `onKeyEvent` returns `false` so the panel gets the
   D-pad. OK opens the bar on key-*up*, so holding OK (favorite toggle on the first key repeat) never

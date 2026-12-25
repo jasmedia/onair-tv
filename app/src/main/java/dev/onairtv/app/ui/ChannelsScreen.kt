@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -113,6 +113,7 @@ internal fun ChannelsScreen(
     tv: TvPlayer,
     gridView: Boolean,
     listState: LazyListState,
+    gridState: LazyGridState,
     focusUrl: String?,
     contentFocus: FocusRequester,
     menuFocus: FocusRequester,
@@ -137,12 +138,18 @@ internal fun ChannelsScreen(
         (state.groups.indexOf(group) - 3).coerceAtLeast(0),
     )
 
-    // Also when the view is switched, which comes with a new listState.
-    LaunchedEffect(listState) {
-        val line = if (gridView) focus.row / GRID_COLUMNS else focus.row
-        val above = if (gridView) 1 else 3
-        val onScreen = listState.layoutInfo.visibleItemsInfo.drop(1).dropLast(1).any { it.index == line }
-        if (!onScreen) listState.scrollToItem((line - above).coerceAtLeast(0))
+    // Also when the view is switched, since each has its own scroll position.
+    LaunchedEffect(gridView) {
+        if (gridView) {
+            val line = focus.row / GRID_COLUMNS
+            val lines = gridState.layoutInfo.visibleItemsInfo.map { it.row }.distinct()
+            if (line !in lines.drop(1).dropLast(1)) {
+                gridState.scrollToItem((line - 1).coerceAtLeast(0) * GRID_COLUMNS)
+            }
+        } else {
+            val onScreen = listState.layoutInfo.visibleItemsInfo.drop(1).dropLast(1).any { it.index == focus.row }
+            if (!onScreen) listState.scrollToItem((focus.row - 3).coerceAtLeast(0))
+        }
     }
     LaunchedEffect(Unit) {
         delay(50) // let the grid compose before focusing it
@@ -184,7 +191,7 @@ internal fun ChannelsScreen(
                             onGroupSelected(g)
                             focus.row = 0
                             focus.backToNow()
-                            scope.launch { listState.scrollToItem(0) }
+                            scope.launch { if (gridView) gridState.scrollToItem(0) else listState.scrollToItem(0) }
                         }
                     },
                     modifier = Modifier
@@ -238,6 +245,7 @@ internal fun ChannelsScreen(
             focus = focus,
             gridView = gridView,
             listState = listState,
+            gridState = gridState,
             favorites = favorites,
             onToggleFavorite = onToggleFavorite,
             epg = epg,
@@ -295,8 +303,8 @@ internal fun ChannelLogo(channel: Channel, width: Dp = 72.dp, height: Dp = 40.dp
 internal fun ChannelLogo(channel: Channel, modifier: Modifier) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(LogoTile),
+            // Not clipped, which is slow to draw: the padding keeps the logo clear of the corners.
+            .background(LogoTile, RoundedCornerShape(6.dp)),
         contentAlignment = Alignment.Center,
     ) {
         if (channel.logo != null) {

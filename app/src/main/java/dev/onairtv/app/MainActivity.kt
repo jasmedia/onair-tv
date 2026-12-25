@@ -3,9 +3,11 @@ package dev.onairtv.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +28,7 @@ import dev.onairtv.app.ui.AppTheme
 import dev.onairtv.app.ui.ChannelsScreen
 import dev.onairtv.app.ui.EpgSource
 import dev.onairtv.app.ui.ErrorScreen
+import dev.onairtv.app.ui.LinePrefetch
 import dev.onairtv.app.ui.LoadingScreen
 import dev.onairtv.app.ui.OnAirTheme
 import dev.onairtv.app.ui.PlayerScreen
@@ -68,6 +71,9 @@ private data class Playback(
     val group: String?,
 )
 
+@OptIn(ExperimentalFoundationApi::class)
+private fun channelGridState() = LazyGridState(prefetchStrategy = LinePrefetch())
+
 @Composable
 private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -97,15 +103,16 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
     var playback by remember { mutableStateOf<Playback?>(null) }
     var focusUrl by remember { mutableStateOf(vm.lastChannelUrl) }
     val gridView by vm.gridView.collectAsStateWithLifecycle()
-    // Replaced on playlist switch, so the new list doesn't open at the old scroll position, and with
-    // the view, since a line of the grid holds several channels.
-    var channelListState by remember(gridView) { mutableStateOf(LazyListState()) }
+    // Replaced on playlist switch, so the new list doesn't open at the old scroll position.
+    var channelListState by remember { mutableStateOf(LazyListState()) }
+    var channelGridState by remember { mutableStateOf(channelGridState()) }
 
     // Called when a different playlist becomes current: browsing starts over.
     val resetBrowsing = {
         selectedGroup = ALL_CHANNELS
         searchQuery = ""
         channelListState = LazyListState()
+        channelGridState = channelGridState()
     }
     val onPlaylistOpened = {
         showSetup = false
@@ -234,6 +241,7 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
                         tv = tv,
                         gridView = gridView,
                         listState = channelListState,
+                        gridState = channelGridState,
                         focusUrl = focusUrl,
                         contentFocus = contentFocus,
                         menuFocus = menuFocus,
