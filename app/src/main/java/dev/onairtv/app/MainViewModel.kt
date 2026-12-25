@@ -65,6 +65,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _theme = MutableStateFlow(AppTheme.fromId(repo.themeId))
     val theme: StateFlow<AppTheme> = _theme.asStateFlow()
 
+    private val _gridView = MutableStateFlow(repo.gridView)
+    /** Whether the channels are shown as a grid of tiles rather than a list. */
+    val gridView: StateFlow<Boolean> = _gridView.asStateFlow()
+
     val lastChannelUrl: String? get() = repo.lastChannelUrl
 
     private var loadJob: Job? = null
@@ -196,6 +200,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setTheme(theme: AppTheme) {
         repo.themeId = theme.id
         _theme.value = theme
+    }
+
+    fun setGridView(grid: Boolean) {
+        repo.gridView = grid
+        _gridView.value = grid
     }
 
     fun toggleFavorite(channel: Channel) {

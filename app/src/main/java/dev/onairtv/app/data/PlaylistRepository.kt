@@ -72,6 +72,11 @@ class PlaylistRepository(context: Context) {
         get() = prefs.getString(KEY_THEME, null)
         set(value) = prefs.edit().putString(KEY_THEME, value).apply()
 
+    /** Whether the channels are shown as a grid of tiles rather than a list. */
+    var gridView: Boolean
+        get() = prefs.getBoolean(KEY_GRID_VIEW, false)
+        set(value) = prefs.edit().putBoolean(KEY_GRID_VIEW, value).apply()
+
     suspend fun loadCached(url: String): List<Channel>? = withContext(Dispatchers.IO) {
         val file = cacheFile(url)
         if (file.exists()) M3uParser.parse(file.readText()) else null
@@ -218,5 +223,6 @@ class PlaylistRepository(context: Context) {
         const val KEY_FAVORITES = "favorite_urls"
         const val KEY_RECENT = "recent_urls"
         const val KEY_THEME = "theme"
+        const val KEY_GRID_VIEW = "grid_view"
     }
 }

@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -27,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +44,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -65,6 +71,17 @@ private val RowHeight = 40.dp
 private val RowGap = 3.dp
 private val ChannelWidth = 214.dp
 
+/** How many channels are side by side in the grid view. */
+internal const val GRID_COLUMNS = 5
+private val TileHeight = 94.dp
+private val TileGap = 8.dp
+
+/**
+ * How long holding ▲ or ▼ stays on a line of the grid. A key repeats every 50 ms, which is less than
+ * a TV needs for a line of tiles. It's still more channels a second than the list.
+ */
+private const val LINE_HOLD_MILLIS = 120L
+
 /** In dp, the narrowest cell with room for some of its title. */
 private const val MIN_TITLE_WIDTH = 44f
 
@@ -74,6 +91,7 @@ private const val MILLIS_PER_DP = HALF_HOUR / 147f
 /** Where the guide's focus is. Kept apart from the pane so that Back can move it too. */
 @Stable
 internal class GuideFocus(row: Int) {
+    /** The channel's position in the list, also in the grid view, where a line holds several. */
     var row by mutableIntStateOf(row)
 
     /** The time in focus, or null for now, which moves with the clock. */
@@ -98,7 +116,8 @@ internal class GuideFocus(row: Int) {
 
 /**
  * The channels of a group, under a preview of the one that's on and the details of the one in focus.
- * With a guide they're rows of programmes along a timeline, otherwise a plain list.
+ * With a guide they're rows of programmes along a timeline, otherwise a plain list; [gridView] makes
+ * them tiles either way.
  *
  * It takes focus as a whole and moves the highlight itself: programmes of every length, cut off at
  * the edges and scrolled two ways, are more than Compose's focus search can follow.
@@ -108,7 +127,9 @@ internal fun GuidePane(
     channels: List<Channel>,
     group: String,
     focus: GuideFocus,
+    gridView: Boolean,
     listState: LazyListState,
+    gridState: LazyGridState,
     favorites: Set<String>,
     onToggleFavorite: (Channel) -> Unit,
     epg: EpgSource,
@@ -122,8 +143,9 @@ internal fun GuidePane(
 ) {
     val row = focus.row.coerceIn(0, maxOf(0, channels.lastIndex))
     val channel = channels.getOrNull(row)
-    val timeline = remember(channels, epg.guide) {
-        !epg.guide.isEmpty && channels.any { epg.guide.programmes(it).isNotEmpty() }
+    val columns = if (gridView) GRID_COLUMNS else 1
+    val timeline = remember(channels, epg.guide, gridView) {
+        !gridView && !epg.guide.isEmpty && channels.any { epg.guide.programmes(it).isNotEmpty() }
     }
 
     Column(modifier.padding(top = 24.dp)) {
@@ -150,19 +172,38 @@ internal fun GuidePane(
             // An OK press that began here: its key-up plays, unless it became a hold.
             var okPending by remember { mutableStateOf(false) }
 
-            fun moveBy(delta: Int) {
-                val target = (row + delta).coerceIn(channels.indices)
+            fun moveBy(lines: Int) {
+                val target = moveByLines(row, lines, columns, channels.size)
                 focus.row = target
-                // Whole rows only; the last one on screen is usually cut off.
-                val layout = listState.layoutInfo
-                val fitting = with(layout) { viewportEndOffset - viewportStartOffset } /
-                    (layout.visibleItemsInfo.firstOrNull()?.size?.plus(layout.mainAxisItemSpacing) ?: 1)
-                val first = firstRowFor(target, listState.firstVisibleItemIndex, fitting, channels.size)
-                if (first != listState.firstVisibleItemIndex) listState.requestScrollToItem(first)
+                val top = if (gridView) gridState.firstVisibleItemIndex / columns else listState.firstVisibleItemIndex
+                // Whole lines only; the last one on screen is usually cut off.
+                val fitting = if (gridView) with(gridState.layoutInfo) {
+                    viewportSize.height / (visibleItemsInfo.firstOrNull()?.size?.height?.plus(mainAxisItemSpacing) ?: 1)
+                } else with(listState.layoutInfo) {
+                    viewportSize.height / (visibleItemsInfo.firstOrNull()?.size?.plus(mainAxisItemSpacing) ?: 1)
+                }
+                val first = firstRowFor(target / columns, top, fitting, size = (channels.size + columns - 1) / columns)
+                if (first == top) return
+                if (gridView) gridState.requestScrollToItem(first * columns) else listState.requestScrollToItem(first)
             }
 
-            /** Moves to the next or previous programme; false when there's none that way. */
+            var movedAt by remember { mutableLongStateOf(0L) }
+
+            /** [moveBy] for a key press at [time], skipping repeats that come too fast for the grid. */
+            fun moveOnKey(lines: Int, repeat: Int, time: Long) {
+                if (gridView && repeat > 0 && time - movedAt < LINE_HOLD_MILLIS) return
+                movedAt = time
+                moveBy(lines)
+            }
+
+            /** Moves to the next or previous programme, or tile; false when there's none that way. */
             fun step(forward: Boolean): Boolean {
+                if (gridView) {
+                    val target = row + if (forward) 1 else -1
+                    if (target !in channels.indices || target / columns != row / columns) return false
+                    focus.row = target
+                    return true
+                }
                 if (!timeline) return false
                 val now = System.currentTimeMillis()
                 val time = maxOf(focus.time ?: now, now)
@@ -183,10 +224,10 @@ internal fun GuidePane(
                         val down = event.type == KeyEventType.KeyDown
                         val repeat = event.nativeKeyEvent.repeatCount
                         when (event.key) {
-                            Key.DirectionUp -> if (down) moveBy(-1)
-                            Key.DirectionDown -> if (down) moveBy(+1)
+                            Key.DirectionUp -> if (down) moveOnKey(-1, repeat, event.nativeKeyEvent.eventTime)
+                            Key.DirectionDown -> if (down) moveOnKey(+1, repeat, event.nativeKeyEvent.eventTime)
                             Key.DirectionRight -> if (down) step(forward = true)
-                            // Holding ◀ stops at now, rather than running on into the groups.
+                            // Holding ◀ stops at now (or the first tile), rather than running on into the groups.
                             Key.DirectionLeft -> if (down && !step(forward = false) && repeat == 0) onLeave()
                             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> when {
                                 !down -> {
@@ -210,6 +251,30 @@ internal fun GuidePane(
                 val start = guideWindowStart(focus.windowStart, time, now, span)
                 if (timeline) TimeHeader(now, start, span, timelineWidth)
                 else ListHeader(group, channels.size, now)
+
+                if (gridView) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        state = gridState,
+                        userScrollEnabled = false,
+                        contentPadding = PaddingValues(top = 5.dp, end = 28.dp, bottom = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(TileGap),
+                        horizontalArrangement = Arrangement.spacedBy(TileGap),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        itemsIndexed(channels, key = { _, ch -> ch.index }) { index, item ->
+                            ChannelTile(
+                                channel = item,
+                                number = index + 1,
+                                isFavorite = item.url in favorites,
+                                isPlaying = item.url == playing?.url,
+                                epg = epg,
+                                focused = focused && index == row,
+                            )
+                        }
+                    }
+                    return@Column
+                }
 
                 val accent = MaterialTheme.colorScheme.primary
                 LazyColumn(
@@ -497,5 +562,59 @@ private fun ListRow(channel: Channel, number: Int, isFavorite: Boolean, epg: Epg
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) { ChannelRowContent(channel, number, isFavorite, epg) }
+    }
+}
+
+/** A channel in the grid view: its logo, then its name, number and what's on. */
+@Composable
+private fun ChannelTile(
+    channel: Channel,
+    number: Int,
+    isFavorite: Boolean,
+    isPlaying: Boolean,
+    epg: EpgSource,
+    focused: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(6.dp)
+    CompositionLocalProvider(
+        LocalContentColor provides if (focused) colors.inverseOnSurface else colors.onSurface,
+    ) {
+        val content = LocalContentColor.current
+        Column(
+            modifier
+                // A layer each, so moving a line on doesn't draw every tile again.
+                .graphicsLayer()
+                .height(TileHeight)
+                .background(if (focused) colors.inverseSurface else colors.surfaceVariant.copy(alpha = 0.6f), shape)
+                .padding(6.dp),
+        ) {
+            ChannelLogo(channel, Modifier.fillMaxWidth().weight(1f))
+            Row(
+                Modifier.padding(top = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    remember(channel.name) { channelLabel(channel.name).title },
+                    style = MaterialTheme.typography.labelLarge,
+                    // Not on the highlight, which can be the accent colour itself.
+                    color = if (isPlaying && !focused) colors.primary else content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isFavorite) Text("★", style = MaterialTheme.typography.labelMedium)
+            }
+            val about = rememberNowNext(epg, channel)?.now?.title ?: channel.groups.joinToString(" · ")
+            Text(
+                if (about.isEmpty()) "$number" else "$number  $about",
+                style = MaterialTheme.typography.labelSmall,
+                color = content.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

@@ -72,6 +72,16 @@ internal fun guideWindowStart(
     return if (fits) start else maxOf(halfHourOf(time, zone), earliest)
 }
 
+/**
+ * Where moving [lines] down (or up, if negative) goes from [index], with [columns] channels to a line.
+ * It stays put at the ends, and a last line that's too short is entered at its last channel.
+ */
+internal fun moveByLines(index: Int, lines: Int, columns: Int, size: Int): Int {
+    val line = index / columns + lines
+    if (line < 0 || line > (size - 1) / columns) return index
+    return minOf(line * columns + index % columns, size - 1)
+}
+
 /** The first row to show so that [row] is on screen, with a neighbour on each side where there is one. */
 internal fun firstRowFor(row: Int, first: Int, fitting: Int, size: Int): Int {
     val start = when {

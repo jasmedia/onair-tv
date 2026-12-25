@@ -103,6 +103,32 @@ class GuideGridTest {
     }
 
     @Test
+    fun movingByLinesKeepsTheColumn() {
+        fun move(index: Int, lines: Int) = moveByLines(index, lines, columns = 5, size = 12)
+
+        assertEquals(7, move(2, 1))
+        assertEquals(2, move(7, -1))
+        assertEquals(2, move(2, -1)) // already on the first line
+        assertEquals(11, move(9, 1)) // the last line has only two
+        assertEquals(11, move(11, 1))
+    }
+
+    @Test
+    fun movingByLinesInAListIsOneChannelAtATime() {
+        assertEquals(1, moveByLines(0, 1, columns = 1, size = 3))
+        assertEquals(0, moveByLines(0, -1, columns = 1, size = 3))
+        assertEquals(2, moveByLines(2, 1, columns = 1, size = 3))
+    }
+
+    @Test
+    fun theNextLinesAreTheOnesInTheWayItMoves() {
+        assertEquals(listOf(8, 9), linesAhead(first = 5, last = 7, forward = true, size = 20))
+        assertEquals(listOf(4, 3), linesAhead(first = 5, last = 7, forward = false, size = 20))
+        assertEquals(listOf(8), linesAhead(first = 5, last = 7, forward = true, size = 9))
+        assertEquals(emptyList<Int>(), linesAhead(first = 0, last = 2, forward = false, size = 9))
+    }
+
+    @Test
     fun rowsScrollToKeepANeighbourInView() {
         assertEquals(0, firstRowFor(row = 3, first = 0, fitting = 7, size = 20))
         assertEquals(1, firstRowFor(row = 6, first = 0, fitting = 7, size = 20))
