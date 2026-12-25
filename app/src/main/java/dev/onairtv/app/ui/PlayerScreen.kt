@@ -326,19 +326,19 @@ private fun DialOverlay(dialed: String, channels: List<Channel>, modifier: Modif
         modifier = modifier
             .padding(32.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black.copy(alpha = 0.75f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
             .padding(horizontal = 24.dp, vertical = 16.dp)
             .widthIn(max = 320.dp),
         horizontalAlignment = Alignment.End,
     ) {
-        Text(dialed, style = MaterialTheme.typography.displayMedium, color = Color.White)
+        Text(dialed, style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.onSurface)
         val label = match?.name
             ?: if (isDialComplete(dialed, channels.size)) "No channel $dialed" else null
         if (label != null) {
             Text(
                 label,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (match != null) Color(0xFFB0B8C8) else Color(0xFFFF8A80),
+                color = if (match != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -383,7 +383,7 @@ private fun ChannelListOverlay(
             .width(480.dp)
             .padding(24.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black.copy(alpha = 0.85f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
             .padding(12.dp)
             .onPreviewKeyEvent { event ->
                 keyNonce++
@@ -401,7 +401,7 @@ private fun ChannelListOverlay(
         Text(
             "Channels · ${channels.size}",
             style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 8.dp),
         )
         LazyColumn(
@@ -445,7 +445,7 @@ private fun ChannelBanner(
             .fillMaxWidth()
             .padding(32.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black.copy(alpha = 0.75f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
             .padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -462,7 +462,7 @@ private fun ChannelBanner(
             Text(
                 "$number  ${channel.name}" + if (isFavorite) "  ★" else "",
                 style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -472,14 +472,14 @@ private fun ChannelBanner(
                     if (status == Status.Loading) "Connecting…"
                     else "Channel unavailable" + (errorText?.let { " ($it)" } ?: ""),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (status == Status.Failed) Color(0xFFFF8A80) else Color(0xFFB0B8C8),
+                    color = if (status == Status.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         Text(
             "$number / $total   ▲▼ switch · OK list · Hold OK ★ · Back exit",
             style = MaterialTheme.typography.labelMedium,
-            color = Color(0xFF8A93A6),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -490,7 +490,7 @@ private fun BannerNowNext(nowNext: NowNext?, at: Long, fallback: String) {
     val now = nowNext?.now
     val next = nowNext?.next
     if (now == null && next == null) {
-        Text(fallback, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB0B8C8))
+        Text(fallback, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
 
@@ -499,7 +499,7 @@ private fun BannerNowNext(nowNext: NowNext?, at: Long, fallback: String) {
             Text(
                 now?.title ?: "Nothing scheduled",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -508,7 +508,7 @@ private fun BannerNowNext(nowNext: NowNext?, at: Long, fallback: String) {
                 Text(
                     "  ${formatClock(now.start)} – ${formatClock(now.stop)} · ${remainingLabel(at, now.stop)}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFB0B8C8),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
@@ -517,14 +517,14 @@ private fun BannerNowNext(nowNext: NowNext?, at: Long, fallback: String) {
             ProgressBar(
                 fraction = progressFraction(at, now.start, now.stop),
                 modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
-                track = Color.White.copy(alpha = 0.25f),
+                track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
             )
         }
         if (next != null) {
             Text(
                 "Next: ${next.title}",
                 style = MaterialTheme.typography.labelMedium,
-                color = Color(0xFF8A93A6),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

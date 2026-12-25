@@ -151,6 +151,14 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   tick recomposes ~10 visible rows instead of the whole tree. `ChannelBanner` looks its own
   programme up internally for the same reason — reading the clock in `PlayerScreen` would recompose
   the `AndroidView` every 30 s.
+- **Themes.** `AppTheme` (`ui/Theme.kt`) is an enum of small `Palette`s that `colorScheme()` maps onto
+  Material roles; its `id` is stored in `SharedPreferences`, so never change one. Take colours from
+  `MaterialTheme.colorScheme` rather than hardcoding them, and use `ThemedButton` /
+  `ThemedOutlinedButton` / `themedListItemColors()`, since tv-material's defaults ignore the theme's
+  highlight colour. Everything over video is wrapped in `PlayerTheme`, whose palette is always dark
+  (Daylight has a separate one). A highlight can equal the accent (Pure black, Daylight), so don't
+  draw accent-coloured things on a focused row. `ThemePicker` previews by setting `preview` in
+  `MainActivity`, above the `MaterialTheme`. `ThemeTest` checks every palette's contrast.
 - Focus handling for D-pad navigation is manual in a few places (`FocusRequester` +
   `LaunchedEffect { requestFocus() }` wrapped in `runCatching`), notably to restore focus to the
   last-watched channel row when returning to `ChannelsScreen` from the player.

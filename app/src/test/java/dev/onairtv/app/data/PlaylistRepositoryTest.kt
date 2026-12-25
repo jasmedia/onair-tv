@@ -98,6 +98,15 @@ class PlaylistRepositoryTest {
     }
 
     @Test
+    fun themeIsRemembered() {
+        assertNull(PlaylistRepository(context).themeId)
+
+        PlaylistRepository(context).themeId = "forest"
+
+        assertEquals("forest", PlaylistRepository(context).themeId)
+    }
+
+    @Test
     fun loadCachedUnknownUrlIsNull() = runTest {
         assertNull(PlaylistRepository(context).loadCached(url("/never.m3u")))
     }

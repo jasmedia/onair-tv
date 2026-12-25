@@ -62,6 +62,11 @@ class PlaylistRepository(context: Context) {
         get() = prefs.getStringSet(KEY_FAVORITES, null)?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_FAVORITES, value).apply()
 
+    /** Id of the chosen colour theme, or null if none was ever picked. */
+    var themeId: String?
+        get() = prefs.getString(KEY_THEME, null)
+        set(value) = prefs.edit().putString(KEY_THEME, value).apply()
+
     suspend fun loadCached(url: String): List<Channel>? = withContext(Dispatchers.IO) {
         val file = cacheFile(url)
         if (file.exists()) M3uParser.parse(file.readText()) else null
@@ -206,5 +211,6 @@ class PlaylistRepository(context: Context) {
         const val KEY_PLAYLISTS = "playlists"
         const val KEY_LAST_CHANNEL = "last_channel_url"
         const val KEY_FAVORITES = "favorite_urls"
+        const val KEY_THEME = "theme"
     }
 }

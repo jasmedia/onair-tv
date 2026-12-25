@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.onairtv.app.data.Channel
@@ -72,6 +73,7 @@ internal fun rememberNowNext(epg: EpgSource, channel: Channel): NowNext? {
 internal fun NowNextSupporting(nowNext: NowNext?, at: Long, fallback: String) {
     val now = nowNext?.now
     val next = nowNext?.next
+    val colors = MaterialTheme.colorScheme
     if (now == null && next == null) {
         Text(fallback, maxLines = 1, overflow = TextOverflow.Ellipsis)
         return
@@ -98,6 +100,11 @@ internal fun NowNextSupporting(nowNext: NowNext?, at: Long, fallback: String) {
             ProgressBar(
                 fraction = progressFraction(at, now.start, now.stop),
                 modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                // A focused row can be the accent colour itself, which would hide an accent bar.
+                track = LocalContentColor.current.copy(alpha = 0.25f),
+                fill = if (LocalContentColor.current.copy(alpha = 1f) == colors.inverseOnSurface) {
+                    colors.inverseOnSurface
+                } else colors.primary,
             )
         }
         if (next != null) {

@@ -7,6 +7,7 @@ import dev.onairtv.app.data.Channel
 import dev.onairtv.app.data.EpgGuide
 import dev.onairtv.app.data.PlaylistRepository
 import dev.onairtv.app.data.SavedPlaylist
+import dev.onairtv.app.ui.AppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -113,6 +114,17 @@ class MainViewModelTest {
 
     private fun MainViewModel.channelNames(): List<String> =
         (state.value as PlaylistState.Ready).channels.map { it.name }
+
+    @Test
+    fun themeDefaultsToOnAirAndSurvivesRestart() {
+        val vm = MainViewModel(app)
+        assertEquals(AppTheme.OnAir, vm.theme.value)
+
+        vm.setTheme(AppTheme.Plum)
+
+        assertEquals(AppTheme.Plum, vm.theme.value)
+        assertEquals(AppTheme.Plum, MainViewModel(app).theme.value)
+    }
 
     @Test
     fun noPlaylistIsNotConfigured() {
