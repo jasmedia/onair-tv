@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import dev.onairtv.app.ALL_CHANNELS
 import dev.onairtv.app.FAVORITES
 import dev.onairtv.app.PlaylistState
+import dev.onairtv.app.RECENT
 import dev.onairtv.app.data.Channel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,7 +30,7 @@ class ChannelListsTest {
     private val sky = channel(2, "Sky Sports News", "News", "Sports")
     private val state = PlaylistState.Ready(
         channels = listOf(bbc, espn, sky),
-        groups = listOf(ALL_CHANNELS, FAVORITES, "News", "Sports"),
+        groups = listOf(ALL_CHANNELS, FAVORITES, RECENT, "News", "Sports"),
     )
 
     private fun visible(group: String, favorites: Set<String> = emptySet(), query: String = "") =
@@ -45,6 +46,13 @@ class ChannelListsTest {
         assertEquals(listOf(bbc, sky), visible(FAVORITES, favorites = setOf(sky.url, bbc.url)))
         assertEquals(emptyList<Channel>(), visible(FAVORITES))
         assertEquals(emptyList<Channel>(), visible(FAVORITES, favorites = setOf("http://gone/")))
+    }
+
+    @Test
+    fun recentKeepsWatchedOrderAndSkipsOtherPlaylists() {
+        val recents = listOf(sky.url, "http://other-playlist/", bbc.url)
+        assertEquals(listOf(sky, bbc), visibleChannels(state, RECENT, emptySet(), "", recents))
+        assertEquals(emptyList<Channel>(), visible(RECENT))
     }
 
     @Test

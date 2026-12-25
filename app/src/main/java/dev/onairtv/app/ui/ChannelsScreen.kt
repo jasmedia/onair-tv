@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
@@ -48,6 +49,7 @@ import coil.compose.AsyncImage
 import dev.onairtv.app.ALL_CHANNELS
 import dev.onairtv.app.FAVORITES
 import dev.onairtv.app.PlaylistState
+import dev.onairtv.app.RECENT
 import dev.onairtv.app.data.Channel
 import dev.onairtv.app.data.ChannelSearch
 import kotlinx.coroutines.delay
@@ -62,14 +64,30 @@ internal fun visibleChannels(
     selectedGroup: String,
     favorites: Set<String>,
     query: String,
+    recents: List<String> = emptyList(),
 ): List<Channel> {
     val group = if (selectedGroup in state.groups) selectedGroup else ALL_CHANNELS
     return when {
         query.isNotBlank() -> ChannelSearch.filter(state.channels, query)
         group == ALL_CHANNELS -> state.channels
         group == FAVORITES -> state.channels.filter { it.url in favorites }
+        group == RECENT -> recentChannels(state.channels, recents)
         else -> state.channels.filter { group in it.groups }
     }
+}
+
+/** The channels of [recents] (stream URLs) that are in this playlist, in that order. */
+internal fun recentChannels(channels: List<Channel>, recents: List<String>): List<Channel> {
+    val wanted = recents.toSet()
+    val byUrl = channels.filter { it.url in wanted }.associateBy { it.url }
+    return recents.mapNotNull { byUrl[it] }
+}
+
+/** What to say for a group with no channels; null is a search. */
+internal fun emptyGroupMessage(group: String?): String = when (group) {
+    FAVORITES -> "No favorites yet. Hold OK on a channel to add it."
+    RECENT -> "Channels you watch will show up here."
+    else -> "No channels in this group"
 }
 
 @Composable
@@ -79,6 +97,7 @@ fun ChannelsScreen(
     onGroupSelected: (String) -> Unit,
     favorites: Set<String>,
     onToggleFavorite: (Channel) -> Unit,
+    recents: List<String>,
     query: String,
     onQueryChange: (String) -> Unit,
     epg: EpgSource,
@@ -94,8 +113,8 @@ fun ChannelsScreen(
     // A search covers the whole playlist, whichever group is selected.
     val searching = query.isNotBlank()
 
-    val visible = remember(state, group, favorites, query) {
-        visibleChannels(state, selectedGroup, favorites, query)
+    val visible = remember(state, group, favorites, query, recents) {
+        visibleChannels(state, selectedGroup, favorites, query, recents)
     }
 
     var editingQuery by remember { mutableStateOf(false) }
@@ -201,11 +220,8 @@ fun ChannelsScreen(
             if (visible.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        when {
-                            searching -> "No channels match \"${query.trim()}\""
-                            group == FAVORITES -> "No favorites yet. Hold OK on a channel to add it."
-                            else -> "No channels in this group"
-                        },
+                        if (searching) "No channels match \"${query.trim()}\""
+                        else emptyGroupMessage(group),
                     )
                 }
             } else {
@@ -249,30 +265,7 @@ internal fun ChannelRow(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier,
-        leadingContent = {
-            Box(
-                modifier = Modifier
-                    .size(width = 72.dp, height = 40.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(LogoTile),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (channel.logo != null) {
-                    AsyncImage(
-                        model = channel.logo,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(4.dp),
-                    )
-                } else {
-                    Text(
-                        channel.name.take(2).uppercase(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = OnLogoTile,
-                    )
-                }
-            }
-        },
+        leadingContent = { ChannelLogo(channel) },
         headlineContent = {
             Text("$number  ${channel.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
@@ -289,6 +282,33 @@ internal fun ChannelRow(
             { Text("★", style = MaterialTheme.typography.titleMedium) }
         } else null,
     )
+}
+
+/** The channel's logo, or its initials, on a dark tile. */
+@Composable
+internal fun ChannelLogo(channel: Channel, width: Dp = 72.dp, height: Dp = 40.dp) {
+    Box(
+        modifier = Modifier
+            .size(width, height)
+            .clip(RoundedCornerShape(6.dp))
+            .background(LogoTile),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (channel.logo != null) {
+            AsyncImage(
+                model = channel.logo,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(4.dp),
+            )
+        } else {
+            Text(
+                channel.name.take(2).uppercase(),
+                style = MaterialTheme.typography.labelLarge,
+                color = OnLogoTile,
+            )
+        }
+    }
 }
 
 /** The search box. Typing filters the list live; Done (or Back) returns focus to the list. */
