@@ -2,8 +2,6 @@
   <img src="docs/logo.svg" alt="OnAir TV logo" width="320">
 </p>
 
-<h1 align="center">OnAir TV</h1>
-
 <p align="center">
   <b>Your playlist. Your remote. Live TV that feels like TV.</b><br>
   A fast, minimal, open-source IPTV player for Google TV and Android TV.
