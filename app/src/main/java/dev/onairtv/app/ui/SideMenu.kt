@@ -56,7 +56,8 @@ private val MenuWidth = 176.dp
  * from the screen, or Back), then opens to show names, sliding the screen over.
  *
  * [contentFocus] is where ▶ goes; each screen attaches it to something. [themeFocus] is the Theme
- * item, for giving focus back when the picker closes.
+ * item, for giving focus back when the picker closes. [gridView] is how the channels are shown now, or
+ * null on the screens where that can't be switched.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -64,6 +65,8 @@ internal fun SideMenuScaffold(
     section: Section,
     onSection: (Section) -> Unit,
     onTheme: () -> Unit,
+    gridView: Boolean?,
+    onGridView: (Boolean) -> Unit,
     contentFocus: FocusRequester,
     themeFocus: FocusRequester,
     menuFocus: FocusRequester,
@@ -123,6 +126,14 @@ internal fun SideMenuScaffold(
                     modifier = if (item == section) Modifier.focusRequester(menuFocus) else Modifier,
                 )
             }
+            if (gridView != null) MenuItem(
+                // Named after what it switches to.
+                label = if (gridView) "List view" else "Grid view",
+                icon = if (gridView) ListIcon else GridIcon,
+                selected = false,
+                open = open,
+                onClick = { onGridView(!gridView) },
+            )
             MenuItem(
                 label = "Theme",
                 icon = ThemeIcon,
@@ -172,6 +183,8 @@ private val Section.icon: ImageVector
 internal val SearchIcon = strokeIcon("Search", "M4,11 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 M16.5,16.5 L21,21")
 private val TvIcon = strokeIcon("TV", "M5,5 H19 A2,2 0 0 1 21,7 V15 A2,2 0 0 1 19,17 H5 A2,2 0 0 1 3,15 V7 A2,2 0 0 1 5,5 Z M8,21 H16")
 private val PlaylistsIcon = strokeIcon("Playlists", "M4,6 H20 M4,12 H20 M4,18 H13")
+private val GridIcon = strokeIcon("Grid", "M4,4 H10 V10 H4 Z M14,4 H20 V10 H14 Z M4,14 H10 V20 H4 Z M14,14 H20 V20 H14 Z")
+private val ListIcon = strokeIcon("List", "M4,6 H4.01 M9,6 H20 M4,12 H4.01 M9,12 H20 M4,18 H4.01 M9,18 H20")
 private val ThemeIcon = strokeIcon("Theme", "M3,12 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 M12,3 V21 M12,8 L19,6.5 M12,13 H21 M12,18 L18,18.5")
 
 /** Drawn here rather than taken from material-icons, which isn't a dependency. */

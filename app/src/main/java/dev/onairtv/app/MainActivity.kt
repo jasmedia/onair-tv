@@ -96,8 +96,10 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var playback by remember { mutableStateOf<Playback?>(null) }
     var focusUrl by remember { mutableStateOf(vm.lastChannelUrl) }
-    // Replaced on playlist switch, so the new list doesn't open at the old scroll position.
-    var channelListState by remember { mutableStateOf(LazyListState()) }
+    val gridView by vm.gridView.collectAsStateWithLifecycle()
+    // Replaced on playlist switch, so the new list doesn't open at the old scroll position, and with
+    // the view, since a line of the grid holds several channels.
+    var channelListState by remember(gridView) { mutableStateOf(LazyListState()) }
 
     // Called when a different playlist becomes current: browsing starts over.
     val resetBrowsing = {
@@ -168,6 +170,8 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
                 section = section,
                 onSection = showSection,
                 onTheme = { showThemes = true },
+                gridView = gridView.takeIf { section == Section.Tv },
+                onGridView = vm::setGridView,
                 contentFocus = contentFocus,
                 themeFocus = themeFocus,
                 menuFocus = menuFocus,
@@ -228,6 +232,7 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
                         },
                         epg = epg,
                         tv = tv,
+                        gridView = gridView,
                         listState = channelListState,
                         focusUrl = focusUrl,
                         contentFocus = contentFocus,

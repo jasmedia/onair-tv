@@ -51,6 +51,8 @@ browsing screen, Back opens the side menu, and Back again leaves the app.
 - **Guide data:** comes from the XMLTV guide your playlist advertises (`url-tvg`), or a URL you set
   yourself, and refreshes every 6 hours. Channels match on `tvg-id`, then on name. Groups with no
   guide data show a plain channel list.
+- **List or grid:** channels are a list by default. Choose *Grid view* in the side menu to see them as
+  tiles with logos, and *List view* to go back. The TV remembers your choice.
 - **Favorites and Recent:** these get their own groups. Recent keeps the last 20 channels you watched
   for at least 5 seconds.
 - **Streams:** plays HLS, DASH and TS, and retries URLs with no file extension as HLS if the first

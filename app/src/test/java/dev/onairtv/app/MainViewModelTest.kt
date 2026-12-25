@@ -127,6 +127,17 @@ class MainViewModelTest {
     }
 
     @Test
+    fun channelsAreAListUntilSwitchedToAGridAndThatSurvivesRestart() {
+        val vm = MainViewModel(app)
+        assertEquals(false, vm.gridView.value)
+
+        vm.setGridView(true)
+
+        assertEquals(true, vm.gridView.value)
+        assertEquals(true, MainViewModel(app).gridView.value)
+    }
+
+    @Test
     fun noPlaylistIsNotConfigured() {
         val vm = MainViewModel(app)
         vm.awaitIdle()

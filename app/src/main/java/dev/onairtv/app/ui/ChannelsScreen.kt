@@ -111,6 +111,7 @@ internal fun ChannelsScreen(
     onPlaylistSelected: (SavedPlaylist) -> Unit,
     epg: EpgSource,
     tv: TvPlayer,
+    gridView: Boolean,
     listState: LazyListState,
     focusUrl: String?,
     contentFocus: FocusRequester,
@@ -136,9 +137,14 @@ internal fun ChannelsScreen(
         (state.groups.indexOf(group) - 3).coerceAtLeast(0),
     )
 
+    // Also when the view is switched, which comes with a new listState.
+    LaunchedEffect(listState) {
+        val line = if (gridView) focus.row / GRID_COLUMNS else focus.row
+        val above = if (gridView) 1 else 3
+        val onScreen = listState.layoutInfo.visibleItemsInfo.drop(1).dropLast(1).any { it.index == line }
+        if (!onScreen) listState.scrollToItem((line - above).coerceAtLeast(0))
+    }
     LaunchedEffect(Unit) {
-        val onScreen = listState.layoutInfo.visibleItemsInfo.drop(1).dropLast(1).any { it.index == focus.row }
-        if (!onScreen) listState.scrollToItem((focus.row - 3).coerceAtLeast(0))
         delay(50) // let the grid compose before focusing it
         if (visible.isNotEmpty()) runCatching { gridFocus.requestFocus() }
     }
@@ -230,6 +236,7 @@ internal fun ChannelsScreen(
             channels = visible,
             group = group,
             focus = focus,
+            gridView = gridView,
             listState = listState,
             favorites = favorites,
             onToggleFavorite = onToggleFavorite,
@@ -281,10 +288,13 @@ internal fun ChannelRow(
 
 /** The channel's logo, or its initials, on a dark tile. */
 @Composable
-internal fun ChannelLogo(channel: Channel, width: Dp = 72.dp, height: Dp = 40.dp) {
+internal fun ChannelLogo(channel: Channel, width: Dp = 72.dp, height: Dp = 40.dp) =
+    ChannelLogo(channel, Modifier.size(width, height))
+
+@Composable
+internal fun ChannelLogo(channel: Channel, modifier: Modifier) {
     Box(
-        modifier = Modifier
-            .size(width, height)
+        modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(LogoTile),
         contentAlignment = Alignment.Center,
