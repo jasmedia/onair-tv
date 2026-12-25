@@ -348,7 +348,7 @@ fun PlayerScreen(
                 badges = listOfNotNull(
                     videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" },
                     tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
-                        ?.let { channelLabel(it.getTrackFormat(0).channelCount) },
+                        ?.let { soundLabel(it.getTrackFormat(0).channelCount) },
                 ),
                 epg = epg,
                 actions = if (panel != Panel.Bar) null else {

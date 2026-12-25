@@ -76,4 +76,48 @@ class ChannelSearchTest {
             ChannelSearch.filter(reversed, "news").map { it.name },
         )
     }
+
+    private val guide = EpgGuide(
+        byId = emptyMap(),
+        byName = mapOf(
+            epgNameKey("BBC World News") to listOf(
+                Programme(0, 100, "News at Nine"),
+                Programme(100, 200, "News at Ten"),
+                Programme(200, 300, "Panorama"),
+            ),
+            epgNameKey("Kairali TV") to listOf(Programme(50, 150, "Kerala Néws")),
+        ),
+        validUntil = 300,
+    )
+
+    private fun programmes(query: String, at: Long, limit: Int = 30) =
+        ChannelSearch.programmes(channels, guide, query, at, limit)
+            .map { "${it.programme.title} / ${it.channel.name}" }
+
+    @Test
+    fun findsProgrammesSoonestFirst() {
+        assertEquals(
+            listOf(
+                "News at Nine / BBC World News",
+                "Kerala Néws / Kairali TV",
+                "News at Ten / BBC World News",
+            ),
+            programmes("news", at = 60),
+        )
+        assertEquals(listOf("News at Ten / BBC World News"), programmes("ten news", at = 60))
+        assertEquals(listOf("News at Nine / BBC World News"), programmes("news", at = 60, limit = 1))
+    }
+
+    @Test
+    fun skipsProgrammesThatHaveEnded() {
+        assertEquals(listOf("News at Ten / BBC World News"), programmes("news", at = 150))
+        assertEquals(emptyList<String>(), programmes("news", at = 200))
+    }
+
+    @Test
+    fun oneLetterIsTooShortToSearchTheGuide() {
+        assertEquals(emptyList<String>(), programmes("n", at = 0))
+        assertEquals(emptyList<String>(), programmes(" ", at = 0))
+        assertEquals(1, programmes("pa", at = 0).size)
+    }
 }

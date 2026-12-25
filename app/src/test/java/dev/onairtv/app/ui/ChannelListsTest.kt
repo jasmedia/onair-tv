@@ -6,6 +6,8 @@ import dev.onairtv.app.FAVORITES
 import dev.onairtv.app.PlaylistState
 import dev.onairtv.app.RECENT
 import dev.onairtv.app.data.Channel
+import dev.onairtv.app.data.Programme
+import dev.onairtv.app.data.ProgrammeHit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,6 +39,17 @@ class ChannelListsTest {
         visibleChannels(state, group, favorites, query)
 
     @Test
+    fun searchReturnsToTheResultPlayed() {
+        // ESPN is second in the playlist but first here.
+        val results = SearchResults("s", listOf(espn, sky), listOf(ProgrammeHit(bbc, Programme(0, 1, "Sport"))))
+        assertEquals(0, results.positionOf(espn.url))
+        assertEquals(1, results.positionOf(sky.url))
+        assertEquals(2, results.positionOf(bbc.url))
+        assertEquals(0, results.positionOf("http://example.com/gone"))
+        assertEquals(0, results.positionOf(null))
+    }
+
+    @Test
     fun allChannels() {
         assertEquals(listOf(bbc, espn, sky), visible(ALL_CHANNELS))
     }
@@ -53,6 +66,17 @@ class ChannelListsTest {
         val recents = listOf(sky.url, "http://other-playlist/", bbc.url)
         assertEquals(listOf(sky, bbc), visibleChannels(state, RECENT, emptySet(), "", recents))
         assertEquals(emptyList<Channel>(), visible(RECENT))
+    }
+
+    @Test
+    fun countsMatchWhatEachGroupShows() {
+        val favorites = setOf(sky.url, "http://gone/")
+        val recents = listOf(espn.url, "http://other-playlist/")
+        val counts = groupCounts(state, favorites, recents)
+        state.groups.forEach { group ->
+            assertEquals(group, visibleChannels(state, group, favorites, "", recents).size, counts[group])
+        }
+        assertEquals(2, counts["News"])
     }
 
     @Test

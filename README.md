@@ -14,15 +14,19 @@ full-screen with remote-control zapping.
 ## Features in this MVP
 
 - Add a playlist by URL, or pick one of the iptv-org presets (India, Malayalam, News, All).
-- Multiple saved playlists: **Playlists** (on the channel list) switches between them, adds new
-  ones, sets a TV guide URL, or removes them (press ▶ on a playlist to reach those buttons).
+- Side menu with Search, TV, Playlists and Theme. Press ◀ from a screen, or Back, to open it; Back
+  again leaves the app.
+- Multiple saved playlists: **Playlists** (in the side menu) switches between them, adds new ones, sets a TV guide URL, or removes them (press ▶ on a playlist to reach those buttons).
 - Each playlist is cached on disk, so the app opens instantly and refreshes in the background.
-- Channel browser: a group list on the left and channels with logos on the right.
+- Channel browser: groups with channel counts on the left (your other playlists are below them), and
+  one-line channel rows on the right. Notes in a name, like `(1080p)` or `[Geo-blocked]`, become
+  badges.
 - Favorites: hold OK on a channel (in the list or while watching) to star it. Starred channels
   appear in the **★ Favorites** group.
-- Search: find channels by name across the whole playlist, ignoring case and accents. Each word
-  must match, in any order. Back clears the search.
-- TV guide: **now / next** with a progress bar on every channel row and in the player banner, from
+- Search: find channels by name across the whole playlist, and programmes by title in the TV guide,
+  ignoring case and accents. Each word must match, in any order. Closing the
+  keyboard goes on to the results.
+- TV guide: **now / next** with a progress bar in the player bar and its channel list, and what's on now in the channel browser, from
   the XMLTV guide the playlist advertises (`url-tvg`) or one you enter yourself. Channels are
   matched on `tvg-id`, then on display name; a channel the guide doesn't cover shows its groups as
   before. The guide is cached and refreshed every 6 hours.
@@ -43,8 +47,8 @@ full-screen with remote-control zapping.
 - URLs with no file extension are retried as HLS if the first attempt fails.
 - The app remembers the last channel you watched, and lists the last 20 in the **Recent** group. A
   channel counts as watched after 5 seconds.
-- Six colour themes: On air, Midnight, Pure black, Forest, Plum and Daylight. **Theme** (on the
-  channel list) previews each one as you move through them; OK keeps it, Back cancels.
+- Six colour themes: On air, Midnight, Pure black, Forest, Plum and Daylight. **Theme** (in the
+  side menu) previews each one as you move through them; OK keeps it, Back cancels.
 
 ## Project layout
 
@@ -54,7 +58,8 @@ app/src/main/java/dev/onairtv/app/
 ├── MainViewModel.kt         # playlist state (NotConfigured / Loading / Failed / Ready)
 ├── data/
 │   ├── M3uParser.kt         # extended-M3U parser → List<Channel>
-│   ├── ChannelSearch.kt     # channel-name search (case/accent-insensitive)
+│   ├── ChannelLabel.kt      # splits "Name (1080p) [Geo-blocked]" into title + badges
+│   ├── ChannelSearch.kt     # channel and programme search (case/accent-insensitive)
 │   ├── SavedPlaylists.kt    # saved-playlist list: storage format, default names
 │   ├── Epg.kt               # programmes, now/next lookup, XMLTV time parsing
 │   ├── XmltvParser.kt       # streaming SAX parse of an XMLTV guide
@@ -62,7 +67,11 @@ app/src/main/java/dev/onairtv/app/
 └── ui/
     ├── SetupScreens.kt      # add/edit-playlist, loading, error screens
     ├── PlaylistsScreen.kt   # saved playlists: switch, add, set guide, remove
+    ├── SideMenu.kt          # side menu around the browsing screens
     ├── ChannelsScreen.kt    # groups + channel list (D-pad focus handling)
+    ├── SearchScreen.kt      # channel and programme search
+    ├── CompactRows.kt       # one-line rows and badges
+    ├── Focus.kt             # D-pad and Back helpers
     ├── Theme.kt             # colour themes → Material colours
     ├── ThemePicker.kt       # theme list with live preview
     ├── EpgUi.kt             # the now/next clock, row content, time formatting
@@ -97,7 +106,7 @@ flowchart TB
     subgraph UI["MainActivity · OnAirTvApp (local Compose navigation)"]
         SETUP["SetupScreen /<br/>LoadingScreen / ErrorScreen"]
         PLS["PlaylistsScreen<br/>switch / add / remove"]
-        CH["ChannelsScreen<br/>groups + channels"]
+        CH["ChannelsScreen / SearchScreen<br/>groups, channels, programmes"]
         PLAYER["PlayerScreen<br/>ExoPlayer, zapping, panels"]
     end
 
@@ -116,7 +125,7 @@ flowchart TB
 ```
 
 `OnAirTvApp` chooses the screen from `PlaylistState` and a few pieces of local state
-(`showSetup`, `showPlaylists`, `selectedGroup`, `playback`):
+(`showSetup`, `section`, `selectedGroup`, `playback`):
 
 ```mermaid
 stateDiagram-v2

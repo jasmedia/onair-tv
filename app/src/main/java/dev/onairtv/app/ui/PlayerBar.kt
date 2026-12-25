@@ -38,6 +38,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.onairtv.app.data.Channel
+import dev.onairtv.app.data.channelLabel
 import kotlinx.coroutines.delay
 
 /** How many recently watched channels fit next to the bar's shortcuts. */
@@ -97,7 +98,7 @@ internal fun PlayerBar(
             ) {
                 ChannelLogo(channel, width = 104.dp, height = 60.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    val name = "$number  ${channel.name}" + if (isFavorite) "  ★" else ""
+                    val name = "$number  ${channelLabel(channel.name).title}" + if (isFavorite) "  ★" else ""
                     if (now != null) OneLine(name, MaterialTheme.typography.bodyMedium, muted)
                     OneLine(now?.title ?: name, MaterialTheme.typography.headlineSmall)
                     when (status) {
@@ -200,7 +201,7 @@ internal fun PlayerBarActions(
                 ) {
                     ChannelLogo(channel, width = 50.dp, height = 28.dp)
                     Text(
-                        channel.name,
+                        channelLabel(channel.name).title,
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -254,18 +255,6 @@ private fun ColumnScope.CardLabel(text: String) {
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         Text(text, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
     }
-}
-
-@Composable
-private fun Badge(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        maxLines = 1,
-        modifier = Modifier
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    )
 }
 
 @Composable

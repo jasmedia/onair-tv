@@ -73,7 +73,6 @@ internal fun rememberNowNext(epg: EpgSource, channel: Channel): NowNext? {
 internal fun NowNextSupporting(nowNext: NowNext?, at: Long, fallback: String) {
     val now = nowNext?.now
     val next = nowNext?.next
-    val colors = MaterialTheme.colorScheme
     if (now == null && next == null) {
         Text(fallback, maxLines = 1, overflow = TextOverflow.Ellipsis)
         return
@@ -100,11 +99,8 @@ internal fun NowNextSupporting(nowNext: NowNext?, at: Long, fallback: String) {
             ProgressBar(
                 fraction = progressFraction(at, now.start, now.stop),
                 modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-                // A focused row can be the accent colour itself, which would hide an accent bar.
                 track = LocalContentColor.current.copy(alpha = 0.25f),
-                fill = if (LocalContentColor.current.copy(alpha = 1f) == colors.inverseOnSurface) {
-                    colors.inverseOnSurface
-                } else colors.primary,
+                fill = progressFill(),
             )
         }
         if (next != null) {
@@ -138,6 +134,27 @@ internal fun ProgressBar(
     ) {
         Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(fill))
     }
+}
+
+/** The accent, except on a focused row: that can be the accent colour itself, hiding the bar. */
+@Composable
+internal fun progressFill(): Color {
+    val colors = MaterialTheme.colorScheme
+    val focused = LocalContentColor.current.copy(alpha = 1f) == colors.inverseOnSurface
+    return if (focused) colors.inverseOnSurface else colors.primary
+}
+
+/** When a programme is on, seen from [atMillis]: `"On now"`, `"Today, 22:10"`, `"Tomorrow, 07:00"`. */
+internal fun programmeTime(
+    start: Long,
+    atMillis: Long,
+    zone: TimeZone = TimeZone.getDefault(),
+): String {
+    if (start <= atMillis) return "On now"
+    fun day(millis: Long) = Calendar.getInstance(zone).apply { timeInMillis = millis }
+        .let { it.get(Calendar.YEAR) to it.get(Calendar.DAY_OF_YEAR) }
+    // The guide holds a day ahead at most, so a different date is always tomorrow's.
+    return (if (day(start) == day(atMillis)) "Today, " else "Tomorrow, ") + formatClock(start, zone)
 }
 
 /**

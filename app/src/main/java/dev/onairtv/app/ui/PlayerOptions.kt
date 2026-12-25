@@ -36,6 +36,7 @@ import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.onairtv.app.data.Channel
+import dev.onairtv.app.data.channelLabel
 import kotlinx.coroutines.delay
 
 @OptIn(UnstableApi::class)
@@ -73,6 +74,7 @@ internal fun PlayerOptions(
     var lastLabel by remember { mutableStateOf<String?>(null) }
     val open = options.firstOrNull { it.label == openLabel && it.choices.isNotEmpty() }
     val focus = remember { FocusRequester() }
+    val title = remember(channel.name) { channelLabel(channel.name).title }
     var keyNonce by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(open?.label) {
@@ -113,13 +115,13 @@ internal fun PlayerOptions(
             ChannelLogo(channel)
             Column {
                 Text(
-                    open?.label ?: channel.name,
+                    open?.label ?: title,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (open != null) channel.name
+                    if (open != null) title
                     else rememberNowNext(epg, channel)?.now?.title ?: channel.groups.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
