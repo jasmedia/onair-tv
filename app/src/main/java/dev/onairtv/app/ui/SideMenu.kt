@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,14 +105,11 @@ internal fun SideMenuScaffold(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
-                Modifier.height(32.dp).padding(horizontal = 11.dp),
+                Modifier.height(32.dp).padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Box(
-                    Modifier.size(18.dp).border(2.dp, colors.primary, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { Box(Modifier.size(8.dp).background(colors.primary, CircleShape)) }
+                Logo(size = 22.dp)
                 if (open) Text("OnAir TV", style = MaterialTheme.typography.titleMedium, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))

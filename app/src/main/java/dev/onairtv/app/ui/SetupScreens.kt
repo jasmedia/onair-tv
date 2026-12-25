@@ -188,7 +188,13 @@ private fun UrlField(
 @Composable
 fun LoadingScreen() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text("Loading playlist…", style = MaterialTheme.typography.titleLarge)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            LoadingLogo(size = 112.dp)
+            Text("Loading playlist…", style = MaterialTheme.typography.titleLarge)
+        }
     }
 }
 
