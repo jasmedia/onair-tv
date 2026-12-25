@@ -98,6 +98,8 @@ internal fun PlayerScreen(
             tv.clear()
             delay(300)
             tv.tune(channel)
+        } else if (tv.status == PlayerStatus.Paused) {
+            tv.resume()
         }
         onStarted(channel)
     }
@@ -109,11 +111,11 @@ internal fun PlayerScreen(
         onWatched(channel)
     }
 
-    // Show the bar on every switch (or Info press), hide it after 4 s unless failed.
+    // Show the bar on every switch (or Info press), hide it after 4 s unless failed or paused.
     LaunchedEffect(channel, overlayNonce) {
         showOverlay = true
         delay(4000)
-        if (tv.status != PlayerStatus.Failed) showOverlay = false
+        showOverlay = false
     }
 
     BackHandler(onBack = onExit)
@@ -171,7 +173,9 @@ internal fun PlayerScreen(
                 // Press OK for the bar; hold it (first key repeat) to toggle the favorite.
                 // The bar opens on key-up, so a hold never opens it.
                 if (isOk && event.type == KeyEventType.KeyUp) {
-                    if (okPending) panel = Panel.Bar
+                    if (okPending) {
+                        if (tv.status == PlayerStatus.Paused) tv.resume() else panel = Panel.Bar
+                    }
                     okPending = false
                     return@onKeyEvent true
                 }
@@ -202,6 +206,10 @@ internal fun PlayerScreen(
                         if (repeat == 0) { dialed = ""; panel = Panel.Options }
                         true
                     }
+                    Key.MediaPlay, Key.MediaPlayPause -> {
+                        if (tv.status == PlayerStatus.Paused) tv.resume()
+                        true
+                    }
                     Key.Info -> {
                         overlayNonce++
                         true
@@ -212,7 +220,8 @@ internal fun PlayerScreen(
     ) {
         TvVideo(tv, pictureSize, Modifier.fillMaxSize())
 
-        val informing = showOverlay || tv.status == PlayerStatus.Failed
+        val informing =
+            showOverlay || tv.status == PlayerStatus.Failed || tv.status == PlayerStatus.Paused
         AnimatedVisibility(
             visible = panel == Panel.Bar || (panel == Panel.None && informing),
             enter = fadeIn(),

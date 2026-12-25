@@ -124,10 +124,14 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   `when`. Going from the channel list into the player passes the *whole visible channel list* plus a
   position, so zapping (▲/▼) moves through that same filtered/group list without re-querying state.
 - **`TvPlayer`** (`ui/TvPlayer.kt`) owns the one `ExoPlayer`, its status and tracks, the background
-  pause, and a "retry once as forced-HLS" fallback in `onPlayerError` for extension-less URLs. It's
-  created in `OnAirTvApp` and shared by the guide's preview and `PlayerScreen`, each with its own
-  `PlayerView` (`TvVideo`), so moving between them keeps the stream: `PlayerScreen` skips tuning when
-  `tv.isOn(channel)`. `OnAirTvApp` calls `tv.stop()` on every screen that shows no video.
+  pause, and error recovery in `onPlayerError`: `recoveryFrom` (`PlaybackRecovery.kt`, pure, under
+  test) decides whether to reconnect after a growing delay, retry an extension-less URL as HLS, or
+  give up. Live streams rejoin at live after a reconnect or a trip Home. ExoPlayer handles audio
+  focus; losing it for good sets `PlayerStatus.Paused`, which OK resumes, as there is no pause
+  button. `TvPlayer` is created in `OnAirTvApp` and shared by the guide's preview and `PlayerScreen`,
+  each with its own `PlayerView` (`TvVideo`), so moving between them keeps the stream: `PlayerScreen`
+  skips tuning when `tv.isOn(channel)`. `OnAirTvApp` calls `tv.stop()` on every screen that shows no
+  video.
 - **Logo.** `Logo` (`ui/Logo.kt`) draws it in the theme's colours. `LoadingLogo` pulses it and is the
   loading indicator everywhere (`LoadingScreen`, and `TvVideo` while a channel connects or rebuffers).
   The shapes are repeated in
