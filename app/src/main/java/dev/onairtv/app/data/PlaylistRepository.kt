@@ -85,7 +85,7 @@ class PlaylistRepository(context: Context) {
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Server returned HTTP ${response.code}")
-            val body = response.body?.string() ?: throw IOException("Empty response")
+            val body = response.body.string()
             val channels = M3uParser.parse(body)
             if (channels.isEmpty()) {
                 throw IOException("No channels found. Is this an M3U playlist URL?")
@@ -178,7 +178,7 @@ class PlaylistRepository(context: Context) {
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Server returned HTTP ${response.code}")
-            val body = response.body ?: throw IOException("Empty response")
+            val body = response.body
             epgDir.mkdirs()
             val temp = File(target.path + ".tmp")
             try {
