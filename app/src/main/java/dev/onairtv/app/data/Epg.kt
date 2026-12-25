@@ -3,7 +3,12 @@ package dev.onairtv.app.data
 import java.util.TimeZone
 
 /** One programme from an XMLTV guide. Times are epoch milliseconds. */
-data class Programme(val start: Long, val stop: Long, val title: String)
+data class Programme(
+    val start: Long,
+    val stop: Long,
+    val title: String,
+    val description: String? = null,
+)
 
 /** What a channel is showing now, and what follows. Either half can be missing. */
 data class NowNext(val now: Programme?, val next: Programme?)

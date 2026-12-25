@@ -1,8 +1,6 @@
 package dev.onairtv.app.ui
 
 import android.view.KeyEvent
-import android.view.LayoutInflater
-import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,34 +36,14 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
-import androidx.media3.common.Format
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionParameters
-import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.DecoderReuseEvaluation
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.onairtv.app.ALL_CHANNELS
-import dev.onairtv.app.R
 import dev.onairtv.app.data.Channel
-import dev.onairtv.app.data.DEFAULT_USER_AGENT
 import kotlinx.coroutines.delay
 
 /** How long to wait for another digit before switching to the typed channel number. */
@@ -78,14 +55,13 @@ internal const val PANEL_TIMEOUT_MS = 10_000L
 /** How long a channel has to play before it counts as watched, rather than zapped past. */
 private const val WATCHED_AFTER_MS = 5_000L
 
-internal enum class PlayerStatus { Loading, Playing, Failed }
-
 /** What's open over the video. While it isn't [None], the panel owns the D-pad. */
 private enum class Panel { None, Bar, Channels, Options }
 
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(
+internal fun PlayerScreen(
+    tv: TvPlayer,
     channels: List<Channel>,
     position: Int,
     group: String?,
@@ -101,102 +77,32 @@ fun PlayerScreen(
     epg: EpgSource,
     onExit: () -> Unit,
 ) {
-    val context = LocalContext.current
     val channel = channels[position.coerceIn(channels.indices)]
 
-    val player = remember {
-        ExoPlayer.Builder(context).build().apply { playWhenReady = true }
-    }
-    DisposableEffect(player) { onDispose { player.release() } }
-
-    var status by remember { mutableStateOf(PlayerStatus.Loading) }
-    var errorText by remember { mutableStateOf<String?>(null) }
-    var triedAsHls by remember { mutableStateOf(false) }
     var overlayNonce by remember { mutableIntStateOf(0) }
     var showOverlay by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf(Panel.None) }
     var pictureSize by remember { mutableStateOf(PictureSize.Fit) }
-    var tracks by remember { mutableStateOf(Tracks.EMPTY) }
-    var trackParameters by remember { mutableStateOf(player.trackSelectionParameters) }
-    var videoFormat by remember { mutableStateOf<Format?>(null) }
     // Set on an OK key-down that started here, so its key-up opens the bar (unless it became a hold).
     var okPending by remember { mutableStateOf(false) }
     // Channel number being typed with the remote's number keys; empty when none is.
     var dialed by remember { mutableStateOf("") }
 
-    val currentChannel by rememberUpdatedState(channel)
     val onStarted by rememberUpdatedState(onChannelStarted)
     val onWatched by rememberUpdatedState(onChannelWatched)
 
-    // Player events: track state and retry extension-less URLs as HLS once.
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onTracksChanged(newTracks: Tracks) {
-                tracks = newTracks
-            }
-
-            override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
-                trackParameters = parameters
-            }
-
-            override fun onPlaybackStateChanged(state: Int) {
-                when (state) {
-                    Player.STATE_BUFFERING -> if (status != PlayerStatus.Failed) status = PlayerStatus.Loading
-                    Player.STATE_READY -> status = PlayerStatus.Playing
-                    else -> Unit
-                }
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                val ch = currentChannel
-                if (!triedAsHls && !isHlsUrl(ch.url)) {
-                    triedAsHls = true
-                    player.playChannel(ch, forceHls = true)
-                } else {
-                    status = PlayerStatus.Failed
-                    errorText = error.errorCodeName
-                    showOverlay = true
-                }
-            }
-        }
-        // Unlike the track list, this also reports each switch between qualities on Auto.
-        val formats = object : AnalyticsListener {
-            override fun onVideoInputFormatChanged(
-                eventTime: AnalyticsListener.EventTime,
-                format: Format,
-                decoderReuseEvaluation: DecoderReuseEvaluation?,
-            ) {
-                videoFormat = format
-            }
-        }
-        player.addListener(listener)
-        player.addAnalyticsListener(formats)
-        onDispose {
-            player.removeListener(listener)
-            player.removeAnalyticsListener(formats)
-        }
-    }
-
-    fun selectTrack(choice: TrackChoice) {
-        player.trackSelectionParameters =
-            player.trackSelectionParameters.buildUpon().apply(choice.apply).build()
-    }
-
     // Start the channel after a short pause, so rapid zapping doesn't load every stream on the way.
+    // The one the preview was already playing just carries on.
     LaunchedEffect(channel) {
-        status = PlayerStatus.Loading
-        errorText = null
-        triedAsHls = false
-        videoFormat = null
-        delay(300)
-        // A quality or language picked for the last channel means nothing on this one.
-        player.trackSelectionParameters =
-            player.trackSelectionParameters.buildUpon().clearOverrides().build()
-        player.playChannel(channel, forceHls = false)
+        if (!tv.isOn(channel)) {
+            tv.clear()
+            delay(300)
+            tv.tune(channel)
+        }
         onStarted(channel)
     }
 
-    val playing = status == PlayerStatus.Playing
+    val playing = tv.status == PlayerStatus.Playing
     LaunchedEffect(channel, playing) {
         if (!playing) return@LaunchedEffect
         delay(WATCHED_AFTER_MS)
@@ -207,21 +113,7 @@ fun PlayerScreen(
     LaunchedEffect(channel, overlayNonce) {
         showOverlay = true
         delay(4000)
-        if (status != PlayerStatus.Failed) showOverlay = false
-    }
-
-    // Pause when the app goes to the background (Home button), resume when it returns.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, player) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_STOP -> player.pause()
-                Lifecycle.Event.ON_START -> player.play()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        if (tv.status != PlayerStatus.Failed) showOverlay = false
     }
 
     BackHandler(onBack = onExit)
@@ -318,22 +210,9 @@ fun PlayerScreen(
                 }
             },
     ) {
-        AndroidView(
-            factory = { ctx ->
-                (LayoutInflater.from(ctx).inflate(R.layout.player_view, null) as PlayerView).apply {
-                    this.player = player
-                    useController = false
-                    keepScreenOn = true
-                    isFocusable = false
-                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
-                }
-            },
-            update = { it.resizeMode = pictureSize.resizeMode },
-            modifier = Modifier.fillMaxSize(),
-        )
+        TvVideo(tv, pictureSize, Modifier.fillMaxSize())
 
-        val informing = showOverlay || status == PlayerStatus.Failed
+        val informing = showOverlay || tv.status == PlayerStatus.Failed
         AnimatedVisibility(
             visible = panel == Panel.Bar || (panel == Panel.None && informing),
             enter = fadeIn(),
@@ -343,11 +222,11 @@ fun PlayerScreen(
                 channel = channel,
                 number = position + 1,
                 isFavorite = channel.url in favorites,
-                status = status,
-                errorText = errorText,
+                status = tv.status,
+                errorText = tv.errorText,
                 badges = listOfNotNull(
-                    videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" },
-                    tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+                    tv.videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" },
+                    tv.tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
                         ?.let { soundLabel(it.getTrackFormat(0).channelCount) },
                 ),
                 epg = epg,
@@ -411,16 +290,16 @@ fun PlayerScreen(
                 if (choices.isEmpty()) null
                 else PlayerOption(
                     label,
-                    choices.map { OptionChoice(it.label, it.selected) { selectTrack(it) } },
+                    choices.map { OptionChoice(it.label, it.selected) { tv.selectTrack(it) } },
                 )
             PlayerOptions(
                 channel = channel,
                 options = listOfNotNull(
-                    trackOption("Audio", audioChoices(tracks)),
-                    trackOption("Subtitles", subtitleChoices(tracks)),
+                    trackOption("Audio", audioChoices(tv.tracks)),
+                    trackOption("Subtitles", subtitleChoices(tv.tracks)),
                     trackOption(
                         "Video quality",
-                        qualityChoices(tracks, trackParameters, videoFormat?.height?.takeIf { it > 0 }),
+                        qualityChoices(tv.tracks, tv.trackParameters, tv.videoFormat?.height?.takeIf { it > 0 }),
                     ),
                     PlayerOption(
                         "Picture size",
@@ -436,15 +315,12 @@ fun PlayerScreen(
                         "Reload channel",
                         onClick = {
                             panel = Panel.None
-                            status = PlayerStatus.Loading
-                            errorText = null
-                            triedAsHls = false
                             overlayNonce++
-                            player.playChannel(channel, forceHls = false)
+                            tv.reload()
                         },
                     ),
                 ),
-                details = videoFormat?.let(::streamDetails).orEmpty(),
+                details = tv.videoFormat?.let(::streamDetails).orEmpty(),
                 epg = epg,
                 onDismiss = { panel = Panel.None },
             )
@@ -488,34 +364,6 @@ private fun DialOverlay(dialed: String, channels: List<Channel>, modifier: Modif
     }
 }
 
-/** Builds a media source with the channel's own User-Agent / Referer and starts playback. */
-@OptIn(UnstableApi::class)
-private fun ExoPlayer.playChannel(channel: Channel, forceHls: Boolean) {
-    val headers = buildMap {
-        channel.referrer?.let { put("Referer", it) }
-    }
-    val dataSourceFactory = DefaultHttpDataSource.Factory()
-        .setUserAgent(channel.userAgent ?: DEFAULT_USER_AGENT)
-        .setAllowCrossProtocolRedirects(true)
-        .setConnectTimeoutMs(10_000)
-        .setReadTimeoutMs(15_000)
-        .setDefaultRequestProperties(headers)
-
-    val item = MediaItem.Builder()
-        .setUri(channel.url)
-        .apply {
-            if (forceHls || isHlsUrl(channel.url)) {
-                setMimeType(MimeTypes.APPLICATION_M3U8)
-            }
-        }
-        .build()
-
-    val source = DefaultMediaSourceFactory(dataSourceFactory).createMediaSource(item)
-    setMediaSource(source)
-    prepare()
-    play()
-}
-
 /** The position [delta] channels away from [position], wrapping around both ends of the list. */
 internal fun zapPosition(position: Int, delta: Int, size: Int): Int = (position + delta).mod(size)
 
@@ -537,5 +385,3 @@ internal fun dialDigit(dialed: String, digit: Int, size: Int): String =
 /** The list position of the 1-based channel number [dialed], or null if the list has no such channel. */
 internal fun dialedPosition(dialed: String, size: Int): Int? =
     dialed.toIntOrNull()?.takeIf { it in 1..size }?.minus(1)
-
-internal fun isHlsUrl(url: String): Boolean = url.contains(".m3u8", ignoreCase = true)

@@ -22,7 +22,7 @@ zapping. Stack: Kotlin, Jetpack Compose for TV (`androidx.tv:tv-material`), Medi
 
 There is no emulator/instrumented test suite — only JVM unit tests under `app/src/test`. The pure
 pieces (`M3uParser`, `ChannelSearch`, `SavedPlaylists`, `Epg`, `XmltvParser`, and the
-`visibleChannels` / `recentChannels` / `zapPosition` / `isHlsUrl` / EPG-formatting helpers pulled out of the screens)
+`GuideGrid.kt` / `visibleChannels` / `recentChannels` / `zapPosition` / `isHlsUrl` / EPG-formatting helpers pulled out of the screens)
 are plain JUnit. `PlaylistRepositoryTest` and
 `MainViewModelTest` run under Robolectric (needs the JDK 21 below) with OkHttp's `MockWebServer`
 standing in for the playlist host. The ViewModel tests set `Dispatchers.Main` to an
@@ -120,12 +120,21 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   position) as plain `remember`/`rememberSaveable` state, and decides which screen to show with a
   `when`. Going from the channel list into the player passes the *whole visible channel list* plus a
   position, so zapping (▲/▼) moves through that same filtered/group list without re-querying state.
-- **`PlayerScreen`** owns the `ExoPlayer` instance directly (`remember { ExoPlayer.Builder(...) }`),
-  with lifecycle-driven pause/resume and a "retry once as forced-HLS" fallback in `onPlayerError` for
-  extension-less URLs. Rapid zapping is debounced with a 300ms delay before actually swapping the
-  media source, so holding ▲/▼ doesn't load every channel in between. `onChannelStarted` is how the
-  last-watched channel gets persisted back through `MainViewModel.rememberChannel` into
-  `PlaylistRepository`.
+- **`TvPlayer`** (`ui/TvPlayer.kt`) owns the one `ExoPlayer`, its status and tracks, the background
+  pause, and a "retry once as forced-HLS" fallback in `onPlayerError` for extension-less URLs. It's
+  created in `OnAirTvApp` and shared by the guide's preview and `PlayerScreen`, each with its own
+  `PlayerView` (`TvVideo`), so moving between them keeps the stream: `PlayerScreen` skips tuning when
+  `tv.isOn(channel)`. `OnAirTvApp` calls `tv.stop()` on every screen that shows no video.
+- **`PlayerScreen`** debounces rapid zapping with a 300ms delay before actually tuning, so holding
+  ▲/▼ doesn't load every channel in between. `tv.clear()` goes first, so events from the old stream
+  aren't taken for the new channel's. `onChannelStarted` is how the last-watched channel gets
+  persisted back through `MainViewModel.rememberChannel` into `PlaylistRepository`.
+- **Guide.** `GuidePane` is the right side of `ChannelsScreen`: preview, details, and the group's
+  channels on a timeline, or as a plain list when the guide covers none of them. The grid is *one*
+  focusable that draws its own highlight from `GuideFocus` (row + time, where a null time means now
+  and follows the clock); its rows aren't focusable, so don't add clickable things to them. The
+  layout and movement rules are pure functions in `GuideGrid.kt`, under test. The preview starts the
+  last-watched channel by itself, also at launch.
 - **Player panels.** `PlayerScreen` holds one `Panel` (`None`, `Bar`, `Channels`, `Options`), opened
   with OK, ◀ and ▶. While one is open the player's `onKeyEvent` returns `false` so the panel gets the
   D-pad. OK opens the bar on key-*up*, so holding OK (favorite toggle on the first key repeat) never
@@ -153,7 +162,7 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   `parse`, whose result is compared to decide whether to swap in a fresh playlist), overridden by
   `SavedPlaylist.epgUrl` when the user sets one. `XmltvParser` is a streaming SAX parse that is
   handed the playlist's channels and drops every other channel's programmes, and anything outside a
-  24 h horizon, at parse time — real guides are 10–100 MB on a ~192 MB heap. It uses
+  24 h horizon (or over for 30 min), at parse time — real guides are 10–100 MB on a ~192 MB heap. It uses
   `javax.xml.parsers` rather than `android.util.Xml` so it stays plain-JUnit testable (the
   `org.xmlpull` classes in the stubbed `android.jar` are Robolectric-only), and installs an
   `EntityResolver` returning nothing, because guides open with `<!DOCTYPE tv SYSTEM "xmltv.dtd">`

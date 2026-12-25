@@ -77,50 +77,61 @@ internal fun CompactChannelRow(
         onLongClick = onLongClick,
         modifier = modifier.fillMaxWidth().height(42.dp),
     ) {
-        val faded = LocalContentColor.current.copy(alpha = 0.72f)
-        Text(
-            "$number",
-            style = MaterialTheme.typography.bodyMedium,
-            color = faded,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.width(34.dp),
-        )
-        ChannelLogo(channel, width = 58.dp, height = 34.dp)
-        ChannelTitle(channel, isFavorite, MaterialTheme.typography.titleSmall, Modifier.weight(1f))
+        ChannelRowContent(channel, number, isFavorite, epg)
+    }
+}
 
-        val now = rememberNowNext(epg, channel)?.now
-        Row(
-            Modifier.weight(1.3f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                now?.title ?: channel.groups.joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (now != null) LocalContentColor.current else faded,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+/** What's in a [CompactChannelRow], for a list that draws its own rows. */
+@Composable
+internal fun RowScope.ChannelRowContent(
+    channel: Channel,
+    number: Int,
+    isFavorite: Boolean,
+    epg: EpgSource,
+) {
+    val faded = LocalContentColor.current.copy(alpha = 0.72f)
+    Text(
+        "$number",
+        style = MaterialTheme.typography.bodyMedium,
+        color = faded,
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        modifier = Modifier.width(34.dp),
+    )
+    ChannelLogo(channel, width = 58.dp, height = 34.dp)
+    ChannelTitle(channel, isFavorite, MaterialTheme.typography.titleSmall, Modifier.weight(1f))
+
+    val now = rememberNowNext(epg, channel)?.now
+    Row(
+        Modifier.weight(1.3f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            now?.title ?: channel.groups.joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (now != null) LocalContentColor.current else faded,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (now != null) {
+            val at = epg.clock.value
+            ProgressBar(
+                fraction = progressFraction(at, now.start, now.stop),
+                modifier = Modifier.width(48.dp),
+                track = LocalContentColor.current.copy(alpha = 0.25f),
+                fill = progressFill(),
             )
-            if (now != null) {
-                val at = epg.clock.value
-                ProgressBar(
-                    fraction = progressFraction(at, now.start, now.stop),
-                    modifier = Modifier.width(48.dp),
-                    track = LocalContentColor.current.copy(alpha = 0.25f),
-                    fill = progressFill(),
-                )
-                Text(
-                    remainingLabel(at, now.stop),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = faded,
-                    maxLines = 1,
-                    textAlign = TextAlign.End,
-                    softWrap = false,
-                    modifier = Modifier.width(80.dp),
-                )
-            }
+            Text(
+                remainingLabel(at, now.stop),
+                style = MaterialTheme.typography.labelMedium,
+                color = faded,
+                maxLines = 1,
+                textAlign = TextAlign.End,
+                softWrap = false,
+                modifier = Modifier.width(80.dp),
+            )
         }
     }
 }

@@ -55,12 +55,16 @@ class XmltvParserTest {
           <channel id="Unwanted.xx">
             <display-name>Nobody Watches This</display-name>
           </channel>
+          <programme start="20260920100000 +0000" stop="20260920110000 +0000" channel="AsianetNews.in">
+            <title>Long Over</title>
+          </programme>
           <programme start="20260920110000 +0000" stop="20260920120000 +0000" channel="AsianetNews.in">
-            <title>Already Over</title>
+            <title>Just Over</title>
           </programme>
           <programme start="20260920113000 +0000" stop="20260920123000 +0000" channel="AsianetNews.in">
             <title>News &amp; Views</title>
-            <desc>A long description that must never be kept in memory.</desc>
+            <desc>Headlines,
+                and what they mean.</desc>
           </programme>
           <programme start="20260920123000 +0000" stop="20260920133000 +0000" channel="AsianetNews.in">
             <title><![CDATA[Prime Time]]></title>
@@ -93,11 +97,36 @@ class XmltvParserTest {
     fun dropsProgrammesAlreadyOverAndBeyondTheHorizon() {
         val guide = parse(sample, listOf(asianet))
 
-        // "Already Over" stopped exactly at `now`, so an hour earlier the guide starts empty.
-        assertEquals(NowNext(null, guide.nowNext(asianet, now)!!.now), guide.nowNext(asianet, now - 3_600_000))
+        // "Just Over" stopped exactly at `now`: kept, as the guide's grid still shows that half hour.
+        assertEquals(
+            listOf("Just Over", "News & Views", "Prime Time"),
+            guide.programmes(asianet).map { it.title },
+        )
         assertEquals("Prime Time", guide.nowNext(asianet, now + 3_600_000)?.now?.title)
         // "Beyond The Horizon" is two days out: the last kept stop is 13:30Z.
         assertEquals(now + 5_400_000L, guide.validUntil)
+    }
+
+    @Test
+    fun keepsAShortenedDescription() {
+        val a = channel("A", tvgId = "a")
+        fun described(text: String) = parse(
+            """
+            <tv><programme start="20260920113000 +0000" stop="20260920123000 +0000" channel="a">
+              <title>One</title><desc>$text</desc><desc>Second</desc>
+            </programme></tv>
+            """.trimIndent(),
+            listOf(a),
+        ).programmes(a).single().description
+
+        assertEquals(
+            "Headlines, and what they mean.",
+            parse(sample, listOf(asianet)).nowNext(asianet, now)?.now?.description,
+        )
+        assertEquals("Short", described("Short"))
+        val long = described("word ".repeat(1000))!!
+        assertTrue(long.length <= 240 && long.endsWith("word…"))
+        assertEquals("Second", described(" ")) // an empty one doesn't count
     }
 
     @Test
