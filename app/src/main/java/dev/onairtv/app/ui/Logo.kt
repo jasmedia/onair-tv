@@ -1,11 +1,10 @@
 package dev.onairtv.app.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -51,11 +50,18 @@ internal fun Logo(size: Dp, modifier: Modifier = Modifier, pulse: () -> Float = 
 /** The [Logo] with its live dot pulsing, while something loads. */
 @Composable
 internal fun LoadingLogo(size: Dp, modifier: Modifier = Modifier) {
-    // Ends on the logo as designed, which is where it rests when the TV has animations turned off.
+    // Starts and ends on the logo as designed: it carries on from the launch screen, and rests there
+    // when the TV has animations turned off.
     val pulse = rememberInfiniteTransition(label = "loading").animateFloat(
-        initialValue = 0f,
+        initialValue = 1f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = 1400
+                1f at 0 using FastOutSlowInEasing
+                0f at 700 using FastOutSlowInEasing
+            },
+        ),
         label = "pulse",
     )
     Logo(size, modifier) { pulse.value }

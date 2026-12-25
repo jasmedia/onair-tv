@@ -44,6 +44,8 @@ import dev.onairtv.app.ui.visibleChannels
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The launch screen has done its job; don't keep drawing its logo behind the app.
+        window.setBackgroundDrawableResource(R.color.logo_background)
         setContent {
             val vm: MainViewModel = viewModel()
             val theme by vm.theme.collectAsStateWithLifecycle()
