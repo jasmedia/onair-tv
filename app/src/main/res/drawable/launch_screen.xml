@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android shows while the app starts (before Android 12, which draws its own; see values-v31).
+     The logo has the size and position it has on LoadingScreen, which usually comes next: 112dp, and
+     raised by half the height of the text under it. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/logo_background" />
+    <item
+        android:width="262.5dp"
+        android:height="262.5dp"
+        android:bottom="52dp"
+        android:drawable="@drawable/ic_launcher_foreground"
+        android:gravity="center" />
+</layer-list>

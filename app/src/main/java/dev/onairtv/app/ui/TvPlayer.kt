@@ -4,6 +4,11 @@ import android.content.Context
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -11,8 +16,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -170,29 +179,43 @@ internal fun rememberTvPlayer(): TvPlayer {
     return tv
 }
 
-/** The picture. The last one shown takes over the video from any other. */
+/** The picture, with the logo over it while it loads. The last one shown takes over the video from any other. */
 @OptIn(UnstableApi::class)
 @Composable
 internal fun TvVideo(tv: TvPlayer, size: PictureSize, modifier: Modifier = Modifier) {
     val awake = tv.status != PlayerStatus.Failed
-    AndroidView(
-        factory = { ctx ->
-            (LayoutInflater.from(ctx).inflate(R.layout.player_view, null) as PlayerView).apply {
-                player = tv.player
-                useController = false
-                isFocusable = false
-                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        AndroidView(
+            factory = { ctx ->
+                (LayoutInflater.from(ctx).inflate(R.layout.player_view, null) as PlayerView).apply {
+                    player = tv.player
+                    useController = false
+                    isFocusable = false
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                }
+            },
+            update = {
+                it.resizeMode = size.resizeMode
+                it.keepScreenOn = awake
+            },
+            // The view listens to the player, which outlives it.
+            onRelease = { it.player = null },
+            modifier = Modifier.fillMaxSize(),
+        )
+        // With no channel, the last one is still playing until the next is tuned to.
+        if (tv.channel != null && tv.status == PlayerStatus.Loading) {
+            val logo = (maxHeight * 0.2f).coerceIn(40.dp, 88.dp)
+            PlayerTheme {
+                // The dark plate keeps the logo visible over a bright picture that has stalled.
+                LoadingLogo(
+                    size = logo,
+                    modifier = Modifier
+                        .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(logo / 4))
+                        .padding(logo / 4),
+                )
             }
-        },
-        update = {
-            it.resizeMode = size.resizeMode
-            it.keepScreenOn = awake
-        },
-        // The view listens to the player, which outlives it.
-        onRelease = { it.player = null },
-        modifier = modifier,
-    )
+        }
+    }
 }
 
 /** Builds a media source with the channel's own User-Agent / Referer and starts playback. */

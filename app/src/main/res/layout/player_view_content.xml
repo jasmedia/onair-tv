@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Media3's exo_player_view.xml cut down to what this app uses. Leaving out exo_controller_placeholder
      matters most: with it, PlayerView builds the whole PlayerControlView even when use_controller is
-     off, which blocked the main thread for ~140 ms on a real TV each time the player opened. -->
+     off, which blocked the main thread for ~140 ms on a real TV each time the player opened.
+     There is no exo_buffering either: TvVideo shows the logo while a channel loads. -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- PlayerView inserts the video surface as the first child. -->
@@ -21,12 +22,5 @@
             android:id="@id/exo_subtitles"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
-
-        <ProgressBar
-            android:id="@id/exo_buffering"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:indeterminate="true" />
     </androidx.media3.ui.AspectRatioFrameLayout>
 </merge>

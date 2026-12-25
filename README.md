@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="OnAir TV logo" width="320">
+
 # OnAir TV: a minimal IPTV player for Google TV / Android TV
 
 An MVP IPTV player in the spirit of TiviMate. It loads any M3U playlist (including the
