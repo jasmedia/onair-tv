@@ -23,9 +23,9 @@ zapping. Stack: Kotlin, Jetpack Compose for TV (`androidx.tv:tv-material`), Medi
 CI (`.github/workflows/ci.yml`) runs `testDebugUnitTest assembleSideload` on every pull request and on
 pushes to `main`. `.github/workflows/release.yml`, run by hand from `main` with a patch/minor/major
 choice, raises the latest `vX.Y.Z` tag and publishes a signed APK as a GitHub release with the new tag.
-So the version isn't in the code: Gradle reads `VERSION_NAME`, and other builds are `dev`. The release
-key comes from `KEYSTORE_FILE` and `KEYSTORE_PASSWORD`; without them `assembleRelease` gives an unsigned
-APK.
+So the version isn't in the code: Gradle reads `VERSION_NAME`, and other builds are `dev`. `assembleRelease`
+always gives an unsigned APK: the workflow's `sign` job, the only one with the release key, signs it with
+`apksigner` and checks the certificate. Keep Gradle and repo code out of that job.
 
 There is no emulator/instrumented test suite — only JVM unit tests under `app/src/test`. The pure
 pieces (`M3uParser`, `ChannelSearch`, `SavedPlaylists`, `Epg`, `XmltvParser`, and the
