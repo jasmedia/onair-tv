@@ -102,11 +102,11 @@ your local debug key, so either one updates the other and keeps your playlists.
 The code is one small module in `app/src/main/java/dev/onairtv/app/`: `data/` handles playlists,
 guides and search, and `ui/` has the screens and the player.
 
-**To release a version,** raise `versionCode` and `versionName` in `app/build.gradle.kts`, merge that to
-`main`, then tag it: `git tag v0.1.0 && git push origin v0.1.0`. The
-[release workflow](.github/workflows/release.yml) tests, signs and publishes the APK. It needs two
-repository secrets: `KEYSTORE_BASE64` (the keystore, with its key under the alias `onairtv`) and
-`KEYSTORE_PASSWORD`.
+**To release a version,** open the
+[Release workflow](https://github.com/jasmedia/onair-tv/actions/workflows/release.yml), press
+**Run workflow** and choose patch, minor or major. It raises the last released version, tests and signs
+the APK, and publishes it with a new tag. It needs two repository secrets: `KEYSTORE_BASE64` (the
+keystore, with its key under the alias `onairtv`) and `KEYSTORE_PASSWORD`.
 
 **Before publishing to the Play Store,** remove the `PRESETS` in `SetupScreens.kt`. The app should
 ship as a pure player with no bundled channel links.
