@@ -26,6 +26,8 @@ choice, raises the latest `vX.Y.Z` tag and publishes a signed APK as a GitHub re
 So the version isn't in the code: Gradle reads `VERSION_NAME`, and other builds are `dev`. `assembleRelease`
 always gives an unsigned APK: the workflow's `sign` job, the only one with the release key, signs it with
 `apksigner` and checks the certificate. Keep Gradle and repo code out of that job.
+`.github/workflows/dependencies.yml` sends the libraries in the release APK to GitHub on every push to
+`main`, for Dependabot alerts.
 
 There is no emulator/instrumented test suite — only JVM unit tests under `app/src/test`. The pure
 pieces (`M3uParser`, `ChannelSearch`, `SavedPlaylists`, `Epg`, `XmltvParser`, and the
