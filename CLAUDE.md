@@ -128,7 +128,7 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
 - **Logo.** `Logo` (`ui/Logo.kt`) draws it in the theme's colours. `LoadingLogo` pulses it and is the
   loading indicator everywhere (`LoadingScreen`, and `TvVideo` while a channel connects or rebuffers).
   The shapes are repeated in
-  `ic_launcher_foreground.xml`, `ic_launcher.xml` (before Android 8) and `banner.xml`, so change all four.
+  `ic_launcher_foreground.xml`, `ic_launcher.xml` (before Android 8) and `banner.xml`, so change all four (and `docs/logo.svg`, for the README).
   `launch_screen.xml` shows it before the app draws; it's placed to match `LoadingScreen`.
 - **`PlayerScreen`** debounces rapid zapping with a 300ms delay before actually tuning, so holding
   ▲/▼ doesn't load every channel in between. `tv.clear()` goes first, so events from the old stream
