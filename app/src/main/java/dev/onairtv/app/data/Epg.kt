@@ -24,12 +24,11 @@ class EpgGuide internal constructor(
     val isEmpty: Boolean get() = byId.isEmpty() && byName.isEmpty()
 
     /** Null when this guide has nothing for [channel] at all. */
-    fun nowNext(channel: Channel, atMillis: Long): NowNext? {
-        val programmes = channel.tvgId?.let { byId[epgIdKey(it)] }
-            ?: byName[epgNameKey(channel.name)]
-            ?: return null
-        return nowNextIn(programmes, atMillis)
-    }
+    fun nowNext(channel: Channel, atMillis: Long): NowNext? = nowNextIn(programmes(channel), atMillis)
+
+    /** Everything the guide has for [channel], in order; empty when it doesn't cover it. */
+    fun programmes(channel: Channel): List<Programme> =
+        channel.tvgId?.let { byId[epgIdKey(it)] } ?: byName[epgNameKey(channel.name)] ?: emptyList()
 
     companion object {
         val EMPTY = EpgGuide(emptyMap(), emptyMap(), 0L)

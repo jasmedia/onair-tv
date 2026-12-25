@@ -99,6 +99,7 @@ internal fun PlayerChannelList(
                 .fillMaxHeight()
                 .width(200.dp)
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
+                .keepsVerticalFocus()
                 .onPreviewKeyEvent { event ->
                     when (event.key) {
                         // Not on repeats: holding ◀ to reach the groups must not also close the list.
@@ -146,6 +147,7 @@ internal fun PlayerChannelList(
                 .width(400.dp)
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                 .padding(start = 12.dp, end = 12.dp, top = 24.dp)
+                .keepsVerticalFocus()
                 .onPreviewKeyEvent { event ->
                     if (event.key != Key.DirectionLeft) return@onPreviewKeyEvent false
                     // Not on repeats: holding ◀ to open the list shouldn't run on into the groups.
@@ -189,12 +191,4 @@ internal fun PlayerChannelList(
             }
         }
     }
-}
-
-/** Focuses [target], or whatever is nearest in [direction] when it's scrolled out of sight. */
-private fun androidx.compose.ui.focus.FocusManager.moveTo(
-    target: FocusRequester,
-    direction: FocusDirection,
-) {
-    runCatching { target.requestFocus() }.onFailure { moveFocus(direction) }
 }

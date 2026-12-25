@@ -99,12 +99,12 @@ private fun Format.name(): String? =
             ?.let { Locale.forLanguageTag(it).displayLanguage }?.takeIf { it.isNotBlank() }
 
 private fun audioLabel(format: Format): String? {
-    val channels = channelLabel(format.channelCount)
+    val channels = soundLabel(format.channelCount)
     return format.name()?.let { if (channels == null) it else "$it, ${channels.lowercase()}" }
 }
 
 /** "Stereo", "5.1"…, or null when the stream doesn't say. */
-internal fun channelLabel(channelCount: Int): String? = when (channelCount) {
+internal fun soundLabel(channelCount: Int): String? = when (channelCount) {
     1 -> "Mono"
     2 -> "Stereo"
     6 -> "5.1"

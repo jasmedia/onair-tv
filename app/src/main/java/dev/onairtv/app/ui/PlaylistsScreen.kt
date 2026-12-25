@@ -1,6 +1,5 @@
 package dev.onairtv.app.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -34,17 +32,15 @@ fun PlaylistsScreen(
     onEditEpg: (SavedPlaylist) -> Unit,
     onRemove: (SavedPlaylist) -> Unit,
     onAdd: () -> Unit,
+    contentFocus: FocusRequester,
     onBack: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
-
     val activeIndex = playlists.indexOfFirst { it.url == activeUrl }
-    val initialFocus = remember { FocusRequester() }
     // Also re-run after a removal: the removed row may have held focus.
-    LaunchedEffect(playlists) { runCatching { initialFocus.requestFocus() } }
+    LaunchedEffect(playlists) { runCatching { contentFocus.requestFocus() } }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp),
+        modifier = Modifier.fillMaxSize().onBackKey(onBack).padding(horizontal = 28.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -58,7 +54,7 @@ fun PlaylistsScreen(
             }
             ThemedButton(
                 onClick = onAdd,
-                modifier = if (activeIndex < 0) Modifier.focusRequester(initialFocus) else Modifier,
+                modifier = if (activeIndex < 0) Modifier.focusRequester(contentFocus) else Modifier,
             ) {
                 Text("Add playlist")
             }
@@ -80,7 +76,7 @@ fun PlaylistsScreen(
                         colors = themedListItemColors(),
                         onClick = { onSelect(playlist) },
                         modifier = Modifier.weight(1f).then(
-                            if (active) Modifier.focusRequester(initialFocus) else Modifier,
+                            if (active) Modifier.focusRequester(contentFocus) else Modifier,
                         ),
                         headlineContent = {
                             Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)

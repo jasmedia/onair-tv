@@ -107,10 +107,16 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   they survive playlist refreshes), exposed as `MainViewModel.favorites` and toggled by holding OK
   (`ListItem.onLongClick` in the list, key `repeatCount == 1` in the player). `FAVORITES` is a virtual
   group next to `ALL_CHANNELS`. The search query is hoisted into `OnAirTvApp` (so it survives a trip
-  into the player). A non-blank query overrides the selected group and searches the whole playlist via
-  `ChannelSearch` (a pure function, under test).
+  into the player) and cleared when the section changes. `SearchScreen` runs `ChannelSearch` (pure,
+  under test) off the main thread, over channel names and the guide's programme titles.
+- **Side menu.** `SideMenuScaffold` wraps the browsing screens and is a 56 dp strip until focused. It
+  slides the screen with `graphicsLayer`, not padding, so opening it doesn't lay the lists out again.
+  Each screen attaches `contentFocus` to where ▶ from the menu should land; `menuFocus` is the
+  current section's item. Back goes screen → menu → out of the app, through `onBackKey`.
+- **Channel names.** `channelLabel` splits trailing `(720p)` / `[Not 24/7]` notes off for badges. It's
+  display-only: `Channel.name` stays raw, since the guide lookup and search use it.
 - **Navigation is local `Composable` state, not a nav library.** `OnAirTvApp` in `MainActivity.kt` holds
-  `showSetup`, `showPlaylists`, `selectedGroup`, `searchQuery`, and `playback: Playback?` (`Playback` = the current channel list +
+  `showSetup`, `section` (`Search` / `Tv` / `Playlists`), `selectedGroup`, `searchQuery`, and `playback: Playback?` (`Playback` = the current channel list +
   position) as plain `remember`/`rememberSaveable` state, and decides which screen to show with a
   `when`. Going from the channel list into the player passes the *whole visible channel list* plus a
   position, so zapping (▲/▼) moves through that same filtered/group list without re-querying state.

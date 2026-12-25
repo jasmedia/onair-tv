@@ -37,6 +37,17 @@ class EpgFormatTest {
     }
 
     @Test
+    fun programmeTimeNamesTheDay() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val day = 86_400_000L
+        val evening = 364 * day + 20 * 3_600_000L // 31 December 1970, 20:00
+        assertEquals("On now", programmeTime(evening - 1, evening, utc))
+        assertEquals("On now", programmeTime(evening, evening, utc))
+        assertEquals("Today, 22:10", programmeTime(evening + 130 * 60_000L, evening, utc))
+        assertEquals("Tomorrow, 07:00", programmeTime(365 * day + 7 * 3_600_000L, evening, utc))
+    }
+
+    @Test
     fun progressIsClampedToTheProgramme() {
         assertEquals(0f, progressFraction(noon, noon, noon + 3_600_000L), 0.0001f)
         assertEquals(0.5f, progressFraction(noon + 1_800_000L, noon, noon + 3_600_000L), 0.0001f)

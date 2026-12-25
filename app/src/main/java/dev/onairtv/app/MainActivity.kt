@@ -30,7 +30,10 @@ import dev.onairtv.app.ui.OnAirTheme
 import dev.onairtv.app.ui.PlayerScreen
 import dev.onairtv.app.ui.PlayerTheme
 import dev.onairtv.app.ui.PlaylistsScreen
+import dev.onairtv.app.ui.SearchScreen
+import dev.onairtv.app.ui.Section
 import dev.onairtv.app.ui.SetupScreen
+import dev.onairtv.app.ui.SideMenuScaffold
 import dev.onairtv.app.ui.ThemePicker
 import dev.onairtv.app.ui.recentChannels
 import dev.onairtv.app.ui.rememberEpgClock
@@ -76,10 +79,12 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val activeUrl by vm.activeUrl.collectAsStateWithLifecycle()
 
-    var showPlaylists by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf(Section.Tv) }
     val theme by vm.theme.collectAsStateWithLifecycle()
     var showThemes by remember { mutableStateOf(false) }
-    val themeButtonFocus = remember { FocusRequester() }
+    val menuFocus = remember { FocusRequester() }
+    val themeFocus = remember { FocusRequester() }
+    val contentFocus = remember { FocusRequester() }
     var showSetup by rememberSaveable { mutableStateOf(false) }
     // Non-null when the setup screen is editing an existing playlist rather than adding one.
     var editPlaylist by remember { mutableStateOf<SavedPlaylist?>(null) }
@@ -99,130 +104,151 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
     val onPlaylistOpened = {
         showSetup = false
         editPlaylist = null
-        showPlaylists = false
+        section = Section.Tv
         resetBrowsing()
     }
 
-    when (val s = state) {
-        PlaylistState.NotConfigured -> SetupScreen(
+    val showSection = { next: Section ->
+        searchQuery = ""
+        section = next
+    }
+
+    val s = state
+    val ready = s as? PlaylistState.Ready
+    val current = playback
+    when {
+        s is PlaylistState.NotConfigured || showSetup -> SetupScreen(
             onSubmit = { url, name, epgUrl ->
                 vm.addPlaylist(url, name, epgUrl)
                 onPlaylistOpened()
             },
-            onCancel = null,
+            onCancel = if (s is PlaylistState.NotConfigured) null else {
+                { showSetup = false; editPlaylist = null }
+            },
+            initial = editPlaylist,
         )
 
-        else -> if (showSetup) {
-            SetupScreen(
-                onSubmit = { url, name, epgUrl ->
-                    vm.addPlaylist(url, name, epgUrl)
-                    onPlaylistOpened()
+        ready != null && current != null -> PlayerTheme {
+            PlayerScreen(
+                channels = current.channels,
+                position = current.position,
+                group = current.group,
+                groups = ready.groups,
+                channelsIn = { visibleChannels(ready, it, favorites, "", recents) },
+                recents = remember(ready, recents) { recentChannels(ready.channels, recents) },
+                onPlay = { list, position, group -> playback = Playback(list, position, group) },
+                onChannelWatched = vm::markWatched,
+                onPositionChange = { playback = current.copy(position = it) },
+                onChannelStarted = { channel ->
+                    vm.rememberChannel(channel)
+                    focusUrl = channel.url
                 },
-                onCancel = { showSetup = false; editPlaylist = null },
-                initial = editPlaylist,
+                favorites = favorites,
+                onToggleFavorite = vm::toggleFavorite,
+                epg = epg,
+                onExit = { playback = null },
             )
-        } else if (showPlaylists) {
-            PlaylistsScreen(
-                playlists = playlists,
-                activeUrl = activeUrl,
-                onSelect = { playlist ->
-                    if (playlist.url != activeUrl) {
-                        vm.selectPlaylist(playlist)
-                        onPlaylistOpened()
-                    } else {
-                        showPlaylists = false
-                    }
-                },
-                onEditEpg = { playlist ->
-                    editPlaylist = playlist
-                    showSetup = true
-                },
-                onRemove = { playlist ->
-                    if (playlist.url == activeUrl) resetBrowsing()
-                    vm.removePlaylist(playlist)
-                },
-                onAdd = { editPlaylist = null; showSetup = true },
-                onBack = { showPlaylists = false },
-            )
-        } else when (s) {
-            PlaylistState.Loading -> LoadingScreen()
+        }
 
-            is PlaylistState.Failed -> ErrorScreen(
-                message = s.message,
-                onRetry = vm::retry,
-                onChangePlaylist = { showPlaylists = true },
-            )
+        // Playlists stay reachable while one is loading, or has failed to.
+        ready != null || section == Section.Playlists -> Box(Modifier.fillMaxSize()) {
+            SideMenuScaffold(
+                section = section,
+                onSection = showSection,
+                onTheme = { showThemes = true },
+                contentFocus = contentFocus,
+                themeFocus = themeFocus,
+                menuFocus = menuFocus,
+            ) {
+                when {
+                    ready == null || section == Section.Playlists -> PlaylistsScreen(
+                        playlists = playlists,
+                        activeUrl = activeUrl,
+                        onSelect = { playlist ->
+                            if (playlist.url != activeUrl) vm.selectPlaylist(playlist)
+                            onPlaylistOpened()
+                        },
+                        onEditEpg = { playlist ->
+                            editPlaylist = playlist
+                            showSetup = true
+                        },
+                        onRemove = { playlist ->
+                            if (playlist.url == activeUrl) resetBrowsing()
+                            vm.removePlaylist(playlist)
+                        },
+                        onAdd = { editPlaylist = null; showSetup = true },
+                        contentFocus = contentFocus,
+                        onBack = { showSection(Section.Tv) },
+                    )
 
-            is PlaylistState.Ready -> {
-                val current = playback
-                if (current == null) {
-                    Box(Modifier.fillMaxSize()) {
-                        ChannelsScreen(
-                            state = s,
-                            selectedGroup = selectedGroup,
-                            onGroupSelected = { selectedGroup = it },
-                            favorites = favorites,
-                            onToggleFavorite = vm::toggleFavorite,
-                            recents = recents,
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            epg = epg,
-                            listState = channelListState,
-                            focusUrl = focusUrl,
-                            onPlay = { list, position ->
-                                val group = selectedGroup.takeIf { it in s.groups } ?: ALL_CHANNELS
-                                playback = Playback(
-                                    list, position, group.takeIf { searchQuery.isBlank() },
-                                )
-                            },
-                            onChangePlaylist = { showPlaylists = true },
-                            onChangeTheme = { showThemes = true },
-                            themeButtonFocus = themeButtonFocus,
-                        )
-                        if (showThemes) {
-                            val close = {
-                                // Before the panel goes: a removed row would drop focus anywhere.
-                                runCatching { themeButtonFocus.requestFocus() }
-                                showThemes = false
-                                onPreviewTheme(null)
+                    section == Section.Search -> SearchScreen(
+                        channels = ready.channels,
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        favorites = favorites,
+                        onToggleFavorite = vm::toggleFavorite,
+                        epg = epg,
+                        focusUrl = focusUrl,
+                        contentFocus = contentFocus,
+                        menuFocus = menuFocus,
+                        onPlay = { list, position -> playback = Playback(list, position, null) },
+                        onPlayProgramme = { channel ->
+                            val position = ready.channels.indexOf(channel)
+                            if (position >= 0) {
+                                playback = Playback(ready.channels, position, ALL_CHANNELS)
                             }
-                            ThemePicker(
-                                current = theme,
-                                onPreview = onPreviewTheme,
-                                onSelect = { vm.setTheme(it); close() },
-                                onDismiss = { close() },
-                                modifier = Modifier.align(Alignment.CenterEnd),
-                            )
-                        }
-                    }
-                } else {
-                    PlayerTheme {
-                        PlayerScreen(
-                            channels = current.channels,
-                            position = current.position,
-                            group = current.group,
-                            groups = s.groups,
-                            channelsIn = { visibleChannels(s, it, favorites, "", recents) },
-                            recents = remember(s, recents) { recentChannels(s.channels, recents) },
-                            onPlay = { list, position, group ->
-                                playback = Playback(list, position, group)
-                            },
-                            onChannelWatched = vm::markWatched,
-                            onPositionChange = { playback = current.copy(position = it) },
-                            onChannelStarted = { channel ->
-                                vm.rememberChannel(channel)
-                                focusUrl = channel.url
-                            },
-                            favorites = favorites,
-                            onToggleFavorite = vm::toggleFavorite,
-                            epg = epg,
-                            onExit = { playback = null },
-                        )
-                    }
+                        },
+                        onBack = { showSection(Section.Tv) },
+                    )
+
+                    else -> ChannelsScreen(
+                        state = ready,
+                        selectedGroup = selectedGroup,
+                        onGroupSelected = { selectedGroup = it },
+                        favorites = favorites,
+                        onToggleFavorite = vm::toggleFavorite,
+                        recents = recents,
+                        playlists = playlists,
+                        activeUrl = activeUrl,
+                        onPlaylistSelected = { playlist ->
+                            vm.selectPlaylist(playlist)
+                            onPlaylistOpened()
+                        },
+                        epg = epg,
+                        listState = channelListState,
+                        focusUrl = focusUrl,
+                        contentFocus = contentFocus,
+                        menuFocus = menuFocus,
+                        onPlay = { list, position ->
+                            val group = selectedGroup.takeIf { it in ready.groups } ?: ALL_CHANNELS
+                            playback = Playback(list, position, group)
+                        },
+                    )
                 }
             }
-
-            PlaylistState.NotConfigured -> Unit // handled above
+            if (showThemes) {
+                val close = {
+                    // Before the panel goes: a removed row would drop focus anywhere.
+                    runCatching { themeFocus.requestFocus() }
+                    showThemes = false
+                    onPreviewTheme(null)
+                }
+                ThemePicker(
+                    current = theme,
+                    onPreview = onPreviewTheme,
+                    onSelect = { vm.setTheme(it); close() },
+                    onDismiss = { close() },
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
         }
+
+        s is PlaylistState.Failed -> ErrorScreen(
+            message = s.message,
+            onRetry = vm::retry,
+            onChangePlaylist = { section = Section.Playlists },
+        )
+
+        else -> LoadingScreen()
     }
 }
