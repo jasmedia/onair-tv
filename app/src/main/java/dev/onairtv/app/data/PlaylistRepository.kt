@@ -62,6 +62,11 @@ class PlaylistRepository(context: Context) {
         get() = prefs.getStringSet(KEY_FAVORITES, null)?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_FAVORITES, value).apply()
 
+    /** Stream URLs of the channels watched last, newest first. */
+    var recentUrls: List<String>
+        get() = prefs.getString(KEY_RECENT, null)?.lines()?.filter { it.isNotEmpty() } ?: emptyList()
+        set(value) = prefs.edit().putString(KEY_RECENT, value.joinToString("\n")).apply()
+
     /** Id of the chosen colour theme, or null if none was ever picked. */
     var themeId: String?
         get() = prefs.getString(KEY_THEME, null)
@@ -211,6 +216,7 @@ class PlaylistRepository(context: Context) {
         const val KEY_PLAYLISTS = "playlists"
         const val KEY_LAST_CHANNEL = "last_channel_url"
         const val KEY_FAVORITES = "favorite_urls"
+        const val KEY_RECENT = "recent_urls"
         const val KEY_THEME = "theme"
     }
 }

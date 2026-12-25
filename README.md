@@ -30,14 +30,19 @@ full-screen with remote-control zapping.
   - ▲/▼ or CH+/CH− switch channels. Quick presses are debounced.
   - Number keys jump to a channel by the number shown in the list. It switches after 2 seconds, or
     at once on OK or when the last possible digit is typed; Back cancels.
-  - OK opens a mini channel list over the video, focused on the current channel. Pick one with
-    OK; Back or ◀ closes it. Info shows the channel banner.
-  - Hold OK to add or remove the channel from favorites (in the mini list too).
-  - Zapping stays inside the list you started from (a group, Favorites, or search results).
+  - OK opens the player bar: what's on now and next, picture and sound details, and shortcuts to
+    the channel list, the options and the last channels you watched. Info shows it briefly.
+  - ◀ opens the channel list over the video, focused on the current channel. ◀ again reaches the
+    groups; Back closes it.
+  - ▶ opens the options: audio track, subtitles and video quality (each only when the channel has a
+    choice), picture size, favorite, and reload. Track choices last until you switch channels.
+  - Hold OK to add or remove the channel from favorites (in the channel list too).
+  - Zapping stays inside the list you last picked from (a group, Favorites, or search results).
   - Back returns to the list, focused on the channel you were watching.
 - Per-channel `User-Agent` / `Referer`, from `#EXTVLCOPT` lines, attributes, or Kodi-style `url|User-Agent=…`.
 - URLs with no file extension are retried as HLS if the first attempt fails.
-- The app remembers the last channel you watched.
+- The app remembers the last channel you watched, and lists the last 20 in the **Recent** group. A
+  channel counts as watched after 5 seconds.
 - Six colour themes: On air, Midnight, Pure black, Forest, Plum and Daylight. **Theme** (on the
   channel list) previews each one as you move through them; OK keeps it, Back cancels.
 
@@ -61,7 +66,11 @@ app/src/main/java/dev/onairtv/app/
     ├── Theme.kt             # colour themes → Material colours
     ├── ThemePicker.kt       # theme list with live preview
     ├── EpgUi.kt             # the now/next clock, row content, time formatting
-    └── PlayerScreen.kt      # ExoPlayer, zapping, channel banner
+    ├── PlayerScreen.kt      # ExoPlayer, zapping, which panel is open
+    ├── PlayerBar.kt         # now/next bar with shortcuts and recent channels
+    ├── PlayerChannelList.kt # groups + channels over the video
+    ├── PlayerOptions.kt     # options panel
+    └── PlayerTracks.kt      # audio / subtitle / quality choices from the stream's tracks
 ```
 
 ## Architecture
@@ -80,7 +89,7 @@ flowchart TB
         REPO["PlaylistRepository<br/>OkHttp download"]
         PARSER["M3uParser<br/>text → List&lt;Channel&gt;<br/>+ User-Agent / Referer"]
         CACHE[("filesDir/playlists/&lt;sha256(url)&gt;.m3u")]
-        PREFS[("SharedPreferences<br/>saved playlists, current URL,<br/>last channel, favorites")]
+        PREFS[("SharedPreferences<br/>saved playlists, current URL,<br/>last channel, recents, favorites")]
     end
 
     VM["MainViewModel<br/>StateFlow&lt;PlaylistState&gt;"]
@@ -89,7 +98,7 @@ flowchart TB
         SETUP["SetupScreen /<br/>LoadingScreen / ErrorScreen"]
         PLS["PlaylistsScreen<br/>switch / add / remove"]
         CH["ChannelsScreen<br/>groups + channels"]
-        PLAYER["PlayerScreen<br/>ExoPlayer, zapping, banner"]
+        PLAYER["PlayerScreen<br/>ExoPlayer, zapping, panels"]
     end
 
     PL -- "download" --> REPO
@@ -102,7 +111,7 @@ flowchart TB
     SETUP -- "addPlaylist(url)" --> VM
     PLS -- "selectPlaylist() / removePlaylist()" --> VM
     CH -- "visible list + position" --> PLAYER
-    PLAYER -- "rememberChannel()" --> VM
+    PLAYER -- "rememberChannel() / markWatched()" --> VM
     ST -- "Media3 DefaultHttpDataSource<br/>per-channel headers" --> PLAYER
 ```
 
@@ -123,7 +132,7 @@ stateDiagram-v2
         [*] --> Channels
         Channels --> Player: OK on a channel
         Player --> Player: ▲/▼ zap (300 ms debounce)
-        Player --> Player: OK mini list → pick channel
+        Player --> Player: ◀ channel list → pick channel
         Player --> Channels: Back (refocus last channel)
     }
     note right of Ready

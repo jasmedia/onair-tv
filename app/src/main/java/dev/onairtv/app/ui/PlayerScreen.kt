@@ -12,21 +12,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,9 +38,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,35 +46,55 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import coil.compose.AsyncImage
+import dev.onairtv.app.ALL_CHANNELS
 import dev.onairtv.app.R
 import dev.onairtv.app.data.Channel
 import dev.onairtv.app.data.DEFAULT_USER_AGENT
-import dev.onairtv.app.data.NowNext
 import kotlinx.coroutines.delay
 
 /** How long to wait for another digit before switching to the typed channel number. */
 private const val DIAL_TIMEOUT_MS = 2_000L
 
-private enum class Status { Loading, Playing, Failed }
+/** How long a panel over the video stays open without a key press. */
+internal const val PANEL_TIMEOUT_MS = 10_000L
+
+/** How long a channel has to play before it counts as watched, rather than zapped past. */
+private const val WATCHED_AFTER_MS = 5_000L
+
+internal enum class PlayerStatus { Loading, Playing, Failed }
+
+/** What's open over the video. While it isn't [None], the panel owns the D-pad. */
+private enum class Panel { None, Bar, Channels, Options }
 
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
     channels: List<Channel>,
     position: Int,
+    group: String?,
+    groups: List<String>,
+    channelsIn: (group: String) -> List<Channel>,
+    recents: List<Channel>,
+    onPlay: (channels: List<Channel>, position: Int, group: String?) -> Unit,
     onPositionChange: (Int) -> Unit,
+    onChannelWatched: (Channel) -> Unit,
     onChannelStarted: (Channel) -> Unit,
     favorites: Set<String>,
     onToggleFavorite: (Channel) -> Unit,
@@ -100,27 +109,40 @@ fun PlayerScreen(
     }
     DisposableEffect(player) { onDispose { player.release() } }
 
-    var status by remember { mutableStateOf(Status.Loading) }
+    var status by remember { mutableStateOf(PlayerStatus.Loading) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var triedAsHls by remember { mutableStateOf(false) }
     var overlayNonce by remember { mutableIntStateOf(0) }
     var showOverlay by remember { mutableStateOf(true) }
-    var showList by remember { mutableStateOf(false) }
-    // Set on an OK key-down that started here, so its key-up opens the list (unless it became a hold).
+    var panel by remember { mutableStateOf(Panel.None) }
+    var pictureSize by remember { mutableStateOf(PictureSize.Fit) }
+    var tracks by remember { mutableStateOf(Tracks.EMPTY) }
+    var trackParameters by remember { mutableStateOf(player.trackSelectionParameters) }
+    var videoFormat by remember { mutableStateOf<Format?>(null) }
+    // Set on an OK key-down that started here, so its key-up opens the bar (unless it became a hold).
     var okPending by remember { mutableStateOf(false) }
     // Channel number being typed with the remote's number keys; empty when none is.
     var dialed by remember { mutableStateOf("") }
 
     val currentChannel by rememberUpdatedState(channel)
     val onStarted by rememberUpdatedState(onChannelStarted)
+    val onWatched by rememberUpdatedState(onChannelWatched)
 
     // Player events: track state and retry extension-less URLs as HLS once.
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onTracksChanged(newTracks: Tracks) {
+                tracks = newTracks
+            }
+
+            override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
+                trackParameters = parameters
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
-                    Player.STATE_BUFFERING -> if (status != Status.Failed) status = Status.Loading
-                    Player.STATE_READY -> status = Status.Playing
+                    Player.STATE_BUFFERING -> if (status != PlayerStatus.Failed) status = PlayerStatus.Loading
+                    Player.STATE_READY -> status = PlayerStatus.Playing
                     else -> Unit
                 }
             }
@@ -131,31 +153,61 @@ fun PlayerScreen(
                     triedAsHls = true
                     player.playChannel(ch, forceHls = true)
                 } else {
-                    status = Status.Failed
+                    status = PlayerStatus.Failed
                     errorText = error.errorCodeName
                     showOverlay = true
                 }
             }
         }
+        // Unlike the track list, this also reports each switch between qualities on Auto.
+        val formats = object : AnalyticsListener {
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?,
+            ) {
+                videoFormat = format
+            }
+        }
         player.addListener(listener)
-        onDispose { player.removeListener(listener) }
+        player.addAnalyticsListener(formats)
+        onDispose {
+            player.removeListener(listener)
+            player.removeAnalyticsListener(formats)
+        }
+    }
+
+    fun selectTrack(choice: TrackChoice) {
+        player.trackSelectionParameters =
+            player.trackSelectionParameters.buildUpon().apply(choice.apply).build()
     }
 
     // Start the channel after a short pause, so rapid zapping doesn't load every stream on the way.
     LaunchedEffect(channel) {
-        status = Status.Loading
+        status = PlayerStatus.Loading
         errorText = null
         triedAsHls = false
+        videoFormat = null
         delay(300)
+        // A quality or language picked for the last channel means nothing on this one.
+        player.trackSelectionParameters =
+            player.trackSelectionParameters.buildUpon().clearOverrides().build()
         player.playChannel(channel, forceHls = false)
         onStarted(channel)
     }
 
-    // Show the channel banner on every switch (or OK press), hide it after 4 s unless failed.
+    val playing = status == PlayerStatus.Playing
+    LaunchedEffect(channel, playing) {
+        if (!playing) return@LaunchedEffect
+        delay(WATCHED_AFTER_MS)
+        onWatched(channel)
+    }
+
+    // Show the bar on every switch (or Info press), hide it after 4 s unless failed.
     LaunchedEffect(channel, overlayNonce) {
         showOverlay = true
         delay(4000)
-        if (status != Status.Failed) showOverlay = false
+        if (status != PlayerStatus.Failed) showOverlay = false
     }
 
     // Pause when the app goes to the background (Home button), resume when it returns.
@@ -177,9 +229,9 @@ fun PlayerScreen(
     BackHandler(enabled = dialed.isNotEmpty()) { dialed = "" }
 
     val keyFocus = remember { FocusRequester() }
-    // The list takes focus while open; give it back to the player when the list closes.
-    LaunchedEffect(showList) {
-        if (!showList) runCatching { keyFocus.requestFocus() }
+    // A panel takes focus while open; give it back to the player when it closes.
+    LaunchedEffect(panel) {
+        if (panel == Panel.None) runCatching { keyFocus.requestFocus() }
     }
 
     fun zap(delta: Int) {
@@ -211,23 +263,23 @@ fun PlayerScreen(
             .focusRequester(keyFocus)
             .focusable()
             .onKeyEvent { event ->
-                // Number keys work with the list open too: they close it and start dialing.
+                // Number keys work with a panel open too: they close it and start dialing.
                 val digit = digitForKeyCode(event.nativeKeyEvent.keyCode)
                 if (digit != null) {
                     if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
-                        showList = false
+                        panel = Panel.None
                         dialed = dialDigit(dialed, digit, channels.size)
                     }
                     return@onKeyEvent true
                 }
-                // While the list is open its rows own the D-pad (these events bubble up from them).
-                if (showList) return@onKeyEvent false
+                // An open panel owns the D-pad (these events bubble up from it).
+                if (panel != Panel.None) return@onKeyEvent false
                 val isOk = event.key == Key.DirectionCenter || event.key == Key.Enter ||
                     event.key == Key.NumPadEnter
-                // Press OK for the channel list; hold it (first key repeat) to toggle the favorite.
-                // The list opens on key-up, so a hold never opens it.
+                // Press OK for the bar; hold it (first key repeat) to toggle the favorite.
+                // The bar opens on key-up, so a hold never opens it.
                 if (isOk && event.type == KeyEventType.KeyUp) {
-                    if (okPending && channels.isNotEmpty()) showList = true
+                    if (okPending) panel = Panel.Bar
                     okPending = false
                     return@onKeyEvent true
                 }
@@ -249,6 +301,15 @@ fun PlayerScreen(
                         }
                         true
                     }
+                    // Not on repeats, so a press that closed a panel can't open the next one.
+                    Key.DirectionLeft -> {
+                        if (repeat == 0) { dialed = ""; panel = Panel.Channels }
+                        true
+                    }
+                    Key.DirectionRight, Key.Menu -> {
+                        if (repeat == 0) { dialed = ""; panel = Panel.Options }
+                        true
+                    }
                     Key.Info -> {
                         overlayNonce++
                         true
@@ -268,43 +329,124 @@ fun PlayerScreen(
                     setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
                 }
             },
+            update = { it.resizeMode = pictureSize.resizeMode },
             modifier = Modifier.fillMaxSize(),
         )
 
+        val informing = showOverlay || status == PlayerStatus.Failed
         AnimatedVisibility(
-            visible = (showOverlay || status == Status.Failed) && !showList,
+            visible = panel == Panel.Bar || (panel == Panel.None && informing),
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            ChannelBanner(
+            PlayerBar(
                 channel = channel,
                 number = position + 1,
-                total = channels.size,
                 isFavorite = channel.url in favorites,
                 status = status,
                 errorText = errorText,
+                badges = listOfNotNull(
+                    videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" },
+                    tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+                        ?.let { channelLabel(it.getTrackFormat(0).channelCount) },
+                ),
                 epg = epg,
+                actions = if (panel != Panel.Bar) null else {
+                    {
+                        PlayerBarActions(
+                            recents = recents.filter { it.url != channel.url }.take(BAR_RECENTS),
+                            epg = epg,
+                            onChannels = { panel = Panel.Channels },
+                            onOptions = { panel = Panel.Options },
+                            onRecent = { recent ->
+                                panel = Panel.None
+                                // Stay in the list being zapped through when the channel is in it.
+                                val here = channels.indexOfFirst { it.url == recent.url }
+                                if (here >= 0) {
+                                    onPositionChange(here)
+                                } else {
+                                    val all = channelsIn(ALL_CHANNELS)
+                                    val index = all.indexOfFirst { it.url == recent.url }
+                                    if (index >= 0) onPlay(all, index, ALL_CHANNELS)
+                                }
+                            },
+                            onZap = { delta -> panel = Panel.None; zap(delta) },
+                            onDismiss = { panel = Panel.None; showOverlay = false },
+                        )
+                    }
+                },
             )
         }
 
         AnimatedVisibility(
-            visible = showList,
+            visible = panel == Panel.Channels,
             enter = fadeIn() + slideInHorizontally { -it / 4 },
             exit = fadeOut() + slideOutHorizontally { -it / 4 },
             modifier = Modifier.align(Alignment.CenterStart),
         ) {
-            ChannelListOverlay(
+            PlayerChannelList(
                 channels = channels,
                 position = position,
+                group = group,
+                groups = groups,
+                channelsIn = channelsIn,
                 favorites = favorites,
                 epg = epg,
-                onSelect = { index ->
-                    showList = false
-                    if (index != position) onPositionChange(index)
+                onSelect = { list, index, from ->
+                    panel = Panel.None
+                    onPlay(list, index, from)
                 },
                 onToggleFavorite = onToggleFavorite,
-                onDismiss = { showList = false },
+                onDismiss = { panel = Panel.None },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = panel == Panel.Options,
+            enter = fadeIn() + slideInHorizontally { it / 4 },
+            exit = fadeOut() + slideOutHorizontally { it / 4 },
+            modifier = Modifier.align(Alignment.CenterEnd),
+        ) {
+            fun trackOption(label: String, choices: List<TrackChoice>) =
+                if (choices.isEmpty()) null
+                else PlayerOption(
+                    label,
+                    choices.map { OptionChoice(it.label, it.selected) { selectTrack(it) } },
+                )
+            PlayerOptions(
+                channel = channel,
+                options = listOfNotNull(
+                    trackOption("Audio", audioChoices(tracks)),
+                    trackOption("Subtitles", subtitleChoices(tracks)),
+                    trackOption(
+                        "Video quality",
+                        qualityChoices(tracks, trackParameters, videoFormat?.height?.takeIf { it > 0 }),
+                    ),
+                    PlayerOption(
+                        "Picture size",
+                        PictureSize.entries.map { size ->
+                            OptionChoice(size.label, size == pictureSize) { pictureSize = size }
+                        },
+                    ),
+                    PlayerOption(
+                        if (channel.url in favorites) "Remove from favorites" else "Add to favorites",
+                        onClick = { onToggleFavorite(channel) },
+                    ),
+                    PlayerOption(
+                        "Reload channel",
+                        onClick = {
+                            panel = Panel.None
+                            status = PlayerStatus.Loading
+                            errorText = null
+                            triedAsHls = false
+                            overlayNonce++
+                            player.playChannel(channel, forceHls = false)
+                        },
+                    ),
+                ),
+                details = videoFormat?.let(::streamDetails).orEmpty(),
+                epg = epg,
+                onDismiss = { panel = Panel.None },
             )
         }
 
@@ -339,192 +481,6 @@ private fun DialOverlay(dialed: String, channels: List<Channel>, modifier: Modif
                 label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (match != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/**
- * The mini channel list shown over the video (OK in the player), like TiviMate's. It lists the
- * same channels the player zaps through, opens focused on the one playing, and closes on OK
- * (switching channel), Back, ◀, or after 10 s without a key press.
- */
-@Composable
-private fun ChannelListOverlay(
-    channels: List<Channel>,
-    position: Int,
-    favorites: Set<String>,
-    epg: EpgSource,
-    onSelect: (Int) -> Unit,
-    onToggleFavorite: (Channel) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = (position - 3).coerceAtLeast(0),
-    )
-    val currentFocus = remember { FocusRequester() }
-    var keyNonce by remember { mutableIntStateOf(0) }
-    val dismiss by rememberUpdatedState(onDismiss)
-
-    LaunchedEffect(Unit) {
-        delay(50) // let the row compose before focusing it
-        runCatching { currentFocus.requestFocus() }
-    }
-    LaunchedEffect(keyNonce) {
-        delay(10_000)
-        dismiss()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(480.dp)
-            .padding(24.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-            .padding(12.dp)
-            .onPreviewKeyEvent { event ->
-                keyNonce++
-                when (event.key) {
-                    // Handled here, not with a BackHandler: Compose spends Back on moving focus out of
-                    // the focused row, so the back dispatcher would never see it.
-                    Key.Back, Key.DirectionLeft -> {
-                        if (event.type == KeyEventType.KeyUp) dismiss()
-                        true
-                    }
-                    else -> false
-                }
-            },
-    ) {
-        Text(
-            "Channels · ${channels.size}",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 8.dp),
-        )
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            itemsIndexed(channels, key = { _, ch -> ch.index }) { index, ch ->
-                ChannelRow(
-                    channel = ch,
-                    number = index + 1,
-                    isFavorite = ch.url in favorites,
-                    epg = epg,
-                    onClick = { onSelect(index) },
-                    onLongClick = { onToggleFavorite(ch) },
-                    modifier = if (index == position) {
-                        Modifier.focusRequester(currentFocus)
-                    } else Modifier,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChannelBanner(
-    channel: Channel,
-    number: Int,
-    total: Int,
-    isFavorite: Boolean,
-    status: Status,
-    errorText: String?,
-    epg: EpgSource,
-) {
-    // Looked up here rather than in PlayerScreen: the clock ticks every 30 s, and reading it any
-    // higher would recompose the whole player, AndroidView and all.
-    val nowNext = rememberNowNext(epg, channel)
-    val at = epg.clock.value
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(32.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-            .padding(20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        if (channel.logo != null) {
-            AsyncImage(
-                model = channel.logo,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(width = 96.dp, height = 56.dp),
-            )
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                "$number  ${channel.name}" + if (isFavorite) "  ★" else "",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            when (status) {
-                Status.Playing -> BannerNowNext(nowNext, at, channel.groups.joinToString(" · "))
-                else -> Text(
-                    if (status == Status.Loading) "Connecting…"
-                    else "Channel unavailable" + (errorText?.let { " ($it)" } ?: ""),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (status == Status.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Text(
-            "$number / $total   ▲▼ switch · OK list · Hold OK ★ · Back exit",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/** What's on now and next under the channel name, falling back to the groups without a guide. */
-@Composable
-private fun BannerNowNext(nowNext: NowNext?, at: Long, fallback: String) {
-    val now = nowNext?.now
-    val next = nowNext?.next
-    if (now == null && next == null) {
-        Text(fallback, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                now?.title ?: "Nothing scheduled",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (now != null) {
-                Text(
-                    "  ${formatClock(now.start)} – ${formatClock(now.stop)} · ${remainingLabel(at, now.stop)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-        if (now != null) {
-            ProgressBar(
-                fraction = progressFraction(at, now.start, now.stop),
-                modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
-                track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
-            )
-        }
-        if (next != null) {
-            Text(
-                "Next: ${next.title}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

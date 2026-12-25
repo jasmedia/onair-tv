@@ -22,7 +22,7 @@ zapping. Stack: Kotlin, Jetpack Compose for TV (`androidx.tv:tv-material`), Medi
 
 There is no emulator/instrumented test suite — only JVM unit tests under `app/src/test`. The pure
 pieces (`M3uParser`, `ChannelSearch`, `SavedPlaylists`, `Epg`, `XmltvParser`, and the
-`visibleChannels` / `zapPosition` / `isHlsUrl` / EPG-formatting helpers pulled out of the screens)
+`visibleChannels` / `recentChannels` / `zapPosition` / `isHlsUrl` / EPG-formatting helpers pulled out of the screens)
 are plain JUnit. `PlaylistRepositoryTest` and
 `MainViewModelTest` run under Robolectric (needs the JDK 21 below) with OkHttp's `MockWebServer`
 standing in for the playlist host. The ViewModel tests set `Dispatchers.Main` to an
@@ -120,16 +120,26 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   media source, so holding ▲/▼ doesn't load every channel in between. `onChannelStarted` is how the
   last-watched channel gets persisted back through `MainViewModel.rememberChannel` into
   `PlaylistRepository`.
-- **In-player channel list.** A short OK press in `PlayerScreen` opens `ChannelListOverlay` (the same
-  `channels` list the player zaps through, reusing `ChannelRow` from `ChannelsScreen.kt`). OK opens it
-  on key-*up* so holding OK (favorite toggle on the first key repeat) never opens it. While it's open
-  the player's `onKeyEvent` returns `false` so the rows get the D-pad. Back is handled in the overlay's
-  `onPreviewKeyEvent`, not a `BackHandler`: with a row focused, Compose consumes Back to move focus
-  out of it, so the back dispatcher never fires.
+- **Player panels.** `PlayerScreen` holds one `Panel` (`None`, `Bar`, `Channels`, `Options`), opened
+  with OK, ◀ and ▶. While one is open the player's `onKeyEvent` returns `false` so the panel gets the
+  D-pad. OK opens the bar on key-*up*, so holding OK (favorite toggle on the first key repeat) never
+  does. ◀/▶ ignore key repeats, so one long press can't close a panel and open the next. Back is
+  handled in each panel's `onPreviewKeyEvent`, not a `BackHandler`: with a row focused, Compose
+  consumes Back to move focus out of it, so the back dispatcher never fires. Panels close after 10 s
+  without a key press (slow `screencap`s on the emulator can use that up).
+- **`PlayerChannelList`** browses other groups without touching playback. Picking a channel calls
+  `onPlay(list, position, group)`, which replaces the list being zapped through. `Playback.group` is
+  null for search results.
+- **`PlayerTracks.kt`** turns ExoPlayer's `Tracks` into option lists; an empty list hides the option.
+  It skips the closed-caption track ExoPlayer invents for streams that don't declare any. Track
+  overrides are cleared on every channel switch; subtitles on/off and picture size carry over.
+- **Recent channels.** `RECENT` is a virtual group like `FAVORITES`, from `MainViewModel.recents`
+  (stream URLs, newest first, max 20). `markWatched` is called after 5 s of playback, separately from
+  `rememberChannel`, which fires as soon as a channel starts.
 - **Number keys.** `PlayerScreen` collects digits in `dialed` and jumps to that 1-based position in
   the *current* `channels` list (the number `ChannelRow` shows, not a playlist-wide one). The rules
   are pure helpers under test (`digitForKeyCode`, `dialDigit`, `isDialComplete`, `dialedPosition`).
-  Digits are handled before the `showList` check, so they also work from the in-player list.
+  Digits are handled before the open-panel check, so they also work with a panel open.
 - **EPG ("now / next").** A second, independent flow: `MainViewModel.guide: StateFlow<EpgGuide>`,
   loaded by its own `epgJob` at the end of `open`'s load job, never a field on `PlaylistState.Ready`
   — a guide that fails or is slow cannot then break or delay the playlist. The guide URL comes from
@@ -148,7 +158,7 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   called once in `OnAirTvApp`). Two reasons: an always-on coroutine in `viewModelScope` would hang
   every ViewModel test, which waits for the scope to go idle; and passing the tick down as an unread
   `State<Long>` inside `EpgSource` means only the rows that call `rememberNowNext` resubscribe, so a
-  tick recomposes ~10 visible rows instead of the whole tree. `ChannelBanner` looks its own
+  tick recomposes ~10 visible rows instead of the whole tree. `PlayerBar` looks its own
   programme up internally for the same reason — reading the clock in `PlayerScreen` would recompose
   the `AndroidView` every 30 s.
 - **Themes.** `AppTheme` (`ui/Theme.kt`) is an enum of small `Palette`s that `colorScheme()` maps onto

@@ -18,6 +18,10 @@ import kotlinx.coroutines.launch
 
 const val ALL_CHANNELS = "All channels"
 const val FAVORITES = "★ Favorites"
+const val RECENT = "Recent"
+
+/** How many watched channels [RECENT] keeps. */
+internal const val MAX_RECENT = 20
 
 sealed interface PlaylistState {
     /** No playlist configured yet: show the setup screen. */
@@ -37,6 +41,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _favorites = MutableStateFlow(repo.favoriteUrls)
     /** Stream URLs of favorite channels. */
     val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
+
+    private val _recents = MutableStateFlow(repo.recentUrls)
+    /** Stream URLs of the channels watched last, newest first. */
+    val recents: StateFlow<List<String>> = _recents.asStateFlow()
 
     private val _playlists = MutableStateFlow(repo.playlists)
     /** Saved playlists, in the order they were added. */
@@ -178,6 +186,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.lastChannelUrl = channel.url
     }
 
+    /** Puts a channel first in [recents]. For one that was really watched, not just zapped past. */
+    fun markWatched(channel: Channel) {
+        val updated = (listOf(channel.url) + (_recents.value - channel.url)).take(MAX_RECENT)
+        repo.recentUrls = updated
+        _recents.value = updated
+    }
+
     fun setTheme(theme: AppTheme) {
         repo.themeId = theme.id
         _theme.value = theme
@@ -192,7 +207,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun ready(channels: List<Channel>): PlaylistState.Ready {
         val groups = channels.asSequence().flatMap { it.groups }.distinct().sorted().toList()
-        return PlaylistState.Ready(channels, listOf(ALL_CHANNELS, FAVORITES) + groups)
+        return PlaylistState.Ready(channels, (listOf(ALL_CHANNELS, FAVORITES, RECENT) + groups).distinct())
     }
 
     private fun Exception.readable(): String =

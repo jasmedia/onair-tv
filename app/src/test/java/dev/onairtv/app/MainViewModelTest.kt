@@ -269,7 +269,7 @@ class MainViewModelTest {
         vm.awaitIdle()
 
         assertEquals(
-            listOf(ALL_CHANNELS, FAVORITES, "Movies", "News", "Sports"),
+            listOf(ALL_CHANNELS, FAVORITES, RECENT, "Movies", "News", "Sports"),
             (vm.state.value as PlaylistState.Ready).groups,
         )
     }
@@ -486,5 +486,24 @@ class MainViewModelTest {
 
         fun xmltvTime(millis: Long): String =
             java.text.SimpleDateFormat("yyyyMMddHHmmss Z", java.util.Locale.US).format(java.util.Date(millis))
+    }
+
+    @Test
+    fun recentsAreNewestFirstWithoutRepeatsAndSurviveRestart() {
+        val vm = MainViewModel(app)
+        listOf("a", "b", "a").forEach { vm.markWatched(channel("http://stream.example/$it")) }
+
+        val expected = listOf("http://stream.example/a", "http://stream.example/b")
+        assertEquals(expected, vm.recents.value)
+        assertEquals(expected, MainViewModel(app).recents.value)
+    }
+
+    @Test
+    fun recentsAreCapped() {
+        val vm = MainViewModel(app)
+        repeat(MAX_RECENT + 5) { vm.markWatched(channel("http://stream.example/$it")) }
+
+        assertEquals(MAX_RECENT, vm.recents.value.size)
+        assertEquals("http://stream.example/${MAX_RECENT + 4}", vm.recents.value.first())
     }
 }

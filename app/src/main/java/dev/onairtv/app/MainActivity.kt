@@ -32,7 +32,9 @@ import dev.onairtv.app.ui.PlayerTheme
 import dev.onairtv.app.ui.PlaylistsScreen
 import dev.onairtv.app.ui.SetupScreen
 import dev.onairtv.app.ui.ThemePicker
+import dev.onairtv.app.ui.recentChannels
 import dev.onairtv.app.ui.rememberEpgClock
+import dev.onairtv.app.ui.visibleChannels
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,12 +54,18 @@ class MainActivity : ComponentActivity() {
 }
 
 /** The list being zapped through and the position within it. */
-private data class Playback(val channels: List<Channel>, val position: Int)
+private data class Playback(
+    val channels: List<Channel>,
+    val position: Int,
+    /** The group [channels] came from, or null for search results. */
+    val group: String?,
+)
 
 @Composable
 private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val recents by vm.recents.collectAsStateWithLifecycle()
 
     // No `by` and no read of clock.value here: a tick must recompose the rows showing a programme,
     // not this whole tree.
@@ -155,13 +163,17 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
                             onGroupSelected = { selectedGroup = it },
                             favorites = favorites,
                             onToggleFavorite = vm::toggleFavorite,
+                            recents = recents,
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
                             epg = epg,
                             listState = channelListState,
                             focusUrl = focusUrl,
                             onPlay = { list, position ->
-                                playback = Playback(list, position)
+                                val group = selectedGroup.takeIf { it in s.groups } ?: ALL_CHANNELS
+                                playback = Playback(
+                                    list, position, group.takeIf { searchQuery.isBlank() },
+                                )
                             },
                             onChangePlaylist = { showPlaylists = true },
                             onChangeTheme = { showThemes = true },
@@ -188,6 +200,14 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
                         PlayerScreen(
                             channels = current.channels,
                             position = current.position,
+                            group = current.group,
+                            groups = s.groups,
+                            channelsIn = { visibleChannels(s, it, favorites, "", recents) },
+                            recents = remember(s, recents) { recentChannels(s.channels, recents) },
+                            onPlay = { list, position, group ->
+                                playback = Playback(list, position, group)
+                            },
+                            onChannelWatched = vm::markWatched,
                             onPositionChange = { playback = current.copy(position = it) },
                             onChannelStarted = { channel ->
                                 vm.rememberChannel(channel)
