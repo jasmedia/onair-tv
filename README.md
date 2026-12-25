@@ -62,23 +62,29 @@ browsing screen, Back opens the side menu, and Back again leaves the app.
 
 ## Put it on your TV
 
-You need a TV running **Android 7.0 or later**, and a computer with the Android SDK and JDK 21.
+Download **[onair-tv.apk](https://github.com/jasmedia/onair-tv/releases/latest/download/onair-tv.apk)**,
+or pick a version from [Releases](https://github.com/jasmedia/onair-tv/releases). You need a TV running
+**Android 7.0 or later**, and a computer with `adb` (part of the Android SDK Platform-Tools).
 
 1. On the TV, go to **Settings → System → About** and click **Android TV OS build** 7 times
    to enable Developer options.
 2. In **Settings → System → Developer options**, turn on **USB debugging** and
    **Wireless / network debugging**.
-3. Find the TV's IP address under **Settings → Network**. Then, from this folder on your computer:
+3. Find the TV's IP address under **Settings → Network**. Then, from the folder with the APK:
 
    ```bash
    adb connect <tv-ip>:5555        # accept the prompt on the TV
-   ./gradlew installSideload
+   adb install -r onair-tv.apk
    # precompile the app (about a minute); repeat after every install, or the UI stutters at first
    adb shell cmd package compile -m speed -f dev.onairtv.app
    ```
 
 Newer Google TV builds may ask for a pairing code. In that case, run `adb pair <ip>:<port>` with the
 code shown on the TV, then `adb connect`.
+
+To install your own build instead, run `./gradlew installSideload` from this folder (it needs the
+Android SDK and JDK 21). It's signed with a different key from the downloads, so uninstall one before
+installing the other. That clears your playlists and favorites.
 
 ## Hack on it
 
@@ -97,6 +103,12 @@ your local debug key, so either one updates the other and keeps your playlists.
 
 The code is one small module in `app/src/main/java/dev/onairtv/app/`: `data/` handles playlists,
 guides and search, and `ui/` has the screens and the player.
+
+**To release a version,** open the
+[Release workflow](https://github.com/jasmedia/onair-tv/actions/workflows/release.yml), press
+**Run workflow** and choose patch, minor or major. It raises the last released version, tests and signs
+the APK, and publishes it with a new tag. It needs two repository secrets: `KEYSTORE_BASE64` (the
+keystore, with its key under the alias `onairtv`) and `KEYSTORE_PASSWORD`.
 
 **Before publishing to the Play Store,** remove the `PRESETS` in `SetupScreens.kt`. The app should
 ship as a pure player with no bundled channel links.

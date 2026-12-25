@@ -1,0 +1,94 @@
+name: Release
+
+# Run it from the Actions tab and choose which part of the version to raise. It tests the app, then
+# builds, signs and publishes the APK as a GitHub release, which also creates the tag.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version to raise
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+        required: true
+
+# Two runs at once would work out the same version.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Publish the APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # with the tags, to work out the next version
+
+      # The latest vX.Y.Z tag is the current version. With no tags yet it counts from 0.0.0.
+      - name: Work out the next version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases are made from main, not $GITHUB_REF_NAME"
+            exit 1
+          fi
+          latest="$(git tag --list | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+          latest="${latest:-v0.0.0}"
+          IFS=. read -r major minor patch <<< "${latest#v}"
+          case "$BUMP" in
+            major) version="$((major + 1)).0.0" ;;
+            minor) version="$major.$((minor + 1)).0" ;;
+            patch) version="$major.$minor.$((patch + 1))" ;;
+            *) echo "::error::Unknown bump: $BUMP"; exit 1 ;;
+          esac
+          echo "VERSION_NAME=$version" >> "$GITHUB_ENV"
+          echo "Releasing **v$version** (the last release was $latest)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check that the Gradle wrapper is genuine
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      # No Gradle cache here: a published APK is built from scratch.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Build and sign the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Set the KEYSTORE_BASE64 and KEYSTORE_PASSWORD repository secrets"
+            exit 1
+          fi
+          trap 'rm -f "$KEYSTORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          ./gradlew assembleRelease --no-daemon
+
+      # The name stays the same in every release, so releases/latest/download/onair-tv.apk works.
+      - name: Check the signature
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk onair-tv.apk
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1)"
+          "$build_tools/apksigner" verify --print-certs onair-tv.apk
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "v$VERSION_NAME" onair-tv.apk --target "$GITHUB_SHA" --title "v$VERSION_NAME" --generate-notes

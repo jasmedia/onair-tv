@@ -13,12 +13,30 @@ android {
         applicationId = "dev.onairtv.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // The release workflow sets VERSION_NAME (X.Y.Z). The code has to rise with every release:
+        // 1.2.3 is 1002003.
+        val releaseVersion = System.getenv("VERSION_NAME")
+        versionCode = releaseVersion?.split(".")?.fold(0) { code, part -> code * 1000 + part.toInt() } ?: 1
+        versionName = releaseVersion ?: "dev"
+    }
+
+    // The release key comes from the environment (see .github/workflows/release.yml). Without it,
+    // assembleRelease still works but its APK is unsigned.
+    val keystoreFile = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (keystoreFile != null) {
+            create("release") {
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "onairtv"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
