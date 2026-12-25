@@ -8,6 +8,7 @@ import dev.onairtv.app.data.EpgGuide
 import dev.onairtv.app.data.PlaylistRepository
 import dev.onairtv.app.data.SavedPlaylist
 import dev.onairtv.app.data.SavedPlaylists
+import dev.onairtv.app.ui.AppTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +53,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _activeUrl = MutableStateFlow(repo.playlistUrl)
     /** URL of the playlist being shown. */
     val activeUrl: StateFlow<String?> = _activeUrl.asStateFlow()
+
+    private val _theme = MutableStateFlow(AppTheme.fromId(repo.themeId))
+    val theme: StateFlow<AppTheme> = _theme.asStateFlow()
 
     val lastChannelUrl: String? get() = repo.lastChannelUrl
 
@@ -172,6 +176,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun rememberChannel(channel: Channel) {
         repo.lastChannelUrl = channel.url
+    }
+
+    fun setTheme(theme: AppTheme) {
+        repo.themeId = theme.id
+        _theme.value = theme
     }
 
     fun toggleFavorite(channel: Channel) {

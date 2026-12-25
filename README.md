@@ -38,6 +38,8 @@ full-screen with remote-control zapping.
 - Per-channel `User-Agent` / `Referer`, from `#EXTVLCOPT` lines, attributes, or Kodi-style `url|User-Agent=…`.
 - URLs with no file extension are retried as HLS if the first attempt fails.
 - The app remembers the last channel you watched.
+- Six colour themes: On air, Midnight, Pure black, Forest, Plum and Daylight. **Theme** (on the
+  channel list) previews each one as you move through them; OK keeps it, Back cancels.
 
 ## Project layout
 
@@ -56,6 +58,8 @@ app/src/main/java/dev/onairtv/app/
     ├── SetupScreens.kt      # add/edit-playlist, loading, error screens
     ├── PlaylistsScreen.kt   # saved playlists: switch, add, set guide, remove
     ├── ChannelsScreen.kt    # groups + channel list (D-pad focus handling)
+    ├── Theme.kt             # colour themes → Material colours
+    ├── ThemePicker.kt       # theme list with live preview
     ├── EpgUi.kt             # the now/next clock, row content, time formatting
     └── PlayerScreen.kt      # ExoPlayer, zapping, channel banner
 ```

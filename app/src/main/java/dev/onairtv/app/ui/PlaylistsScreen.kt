@@ -20,10 +20,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import dev.onairtv.app.data.SavedPlaylist
 
@@ -58,7 +56,7 @@ fun PlaylistsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Button(
+            ThemedButton(
                 onClick = onAdd,
                 modifier = if (activeIndex < 0) Modifier.focusRequester(initialFocus) else Modifier,
             ) {
@@ -79,6 +77,7 @@ fun PlaylistsScreen(
                 ) {
                     ListItem(
                         selected = active,
+                        colors = themedListItemColors(),
                         onClick = { onSelect(playlist) },
                         modifier = Modifier.weight(1f).then(
                             if (active) Modifier.focusRequester(initialFocus) else Modifier,
@@ -97,8 +96,8 @@ fun PlaylistsScreen(
                             { Text("Current", style = MaterialTheme.typography.labelLarge) }
                         } else null,
                     )
-                    OutlinedButton(onClick = { onEditEpg(playlist) }) { Text("EPG") }
-                    OutlinedButton(onClick = { onRemove(playlist) }) { Text("Remove") }
+                    ThemedOutlinedButton(onClick = { onEditEpg(playlist) }) { Text("EPG") }
+                    ThemedOutlinedButton(onClick = { onRemove(playlist) }) { Text("Remove") }
                 }
             }
         }

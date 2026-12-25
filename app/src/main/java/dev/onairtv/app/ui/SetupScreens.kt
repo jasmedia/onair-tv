@@ -40,9 +40,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import dev.onairtv.app.data.SavedPlaylist
 
@@ -107,11 +105,11 @@ fun SetupScreen(
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = submit, modifier = Modifier.focusRequester(firstFocus)) {
+                ThemedButton(onClick = submit, modifier = Modifier.focusRequester(firstFocus)) {
                     Text(if (initial == null) "Load playlist" else "Save")
                 }
                 if (onCancel != null) {
-                    OutlinedButton(onClick = onCancel) { Text("Cancel") }
+                    ThemedOutlinedButton(onClick = onCancel) { Text("Cancel") }
                 }
             }
 
@@ -121,7 +119,7 @@ fun SetupScreen(
                 Text("Quick picks", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PRESETS.forEach { (label, presetUrl) ->
-                        OutlinedButton(onClick = { url = presetUrl; onSubmit(presetUrl, label, null) }) {
+                        ThemedOutlinedButton(onClick = { url = presetUrl; onSubmit(presetUrl, label, null) }) {
                             Text(label)
                         }
                     }
@@ -212,8 +210,8 @@ fun ErrorScreen(
             Text("Couldn't load the playlist", style = MaterialTheme.typography.headlineSmall)
             Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onRetry, modifier = Modifier.focusRequester(focus)) { Text("Retry") }
-                OutlinedButton(onClick = onChangePlaylist) { Text("Playlists") }
+                ThemedButton(onClick = onRetry, modifier = Modifier.focusRequester(focus)) { Text("Retry") }
+                ThemedOutlinedButton(onClick = onChangePlaylist) { Text("Playlists") }
             }
         }
     }

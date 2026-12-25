@@ -43,7 +43,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import dev.onairtv.app.ALL_CHANNELS
@@ -87,6 +86,8 @@ fun ChannelsScreen(
     focusUrl: String?,
     onPlay: (channels: List<Channel>, position: Int) -> Unit,
     onChangePlaylist: () -> Unit,
+    onChangeTheme: () -> Unit,
+    themeButtonFocus: FocusRequester,
 ) {
     val scope = rememberCoroutineScope()
     val group = if (selectedGroup in state.groups) selectedGroup else ALL_CHANNELS
@@ -155,7 +156,7 @@ fun ChannelsScreen(
                         modifier = Modifier.focusRequester(searchFocus),
                     )
                 } else {
-                    OutlinedButton(onClick = { editingQuery = true }) {
+                    ThemedOutlinedButton(onClick = { editingQuery = true }) {
                         Text(
                             if (searching) "Search: ${query.trim()}" else "Search",
                             maxLines = 1,
@@ -164,7 +165,11 @@ fun ChannelsScreen(
                         )
                     }
                 }
-                OutlinedButton(onClick = onChangePlaylist) { Text("Playlists") }
+                ThemedOutlinedButton(onClick = onChangePlaylist) { Text("Playlists") }
+                ThemedOutlinedButton(
+                    onClick = onChangeTheme,
+                    modifier = Modifier.focusRequester(themeButtonFocus),
+                ) { Text("Theme") }
             }
         }
 
@@ -178,6 +183,7 @@ fun ChannelsScreen(
                 items(state.groups, key = { it }) { g ->
                     ListItem(
                         selected = !searching && g == group,
+                        colors = themedListItemColors(),
                         onClick = {
                             if (searching || g != group) {
                                 onQueryChange("")
@@ -248,7 +254,7 @@ internal fun ChannelRow(
                 modifier = Modifier
                     .size(width = 72.dp, height = 40.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(LogoTile),
                 contentAlignment = Alignment.Center,
             ) {
                 if (channel.logo != null) {
@@ -262,6 +268,7 @@ internal fun ChannelRow(
                     Text(
                         channel.name.take(2).uppercase(),
                         style = MaterialTheme.typography.labelLarge,
+                        color = OnLogoTile,
                     )
                 }
             }
