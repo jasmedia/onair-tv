@@ -20,6 +20,9 @@ zapping. Stack: Kotlin, Jetpack Compose for TV (`androidx.tv:tv-material`), Medi
 ./gradlew testDebugUnitTest --tests "dev.onairtv.app.data.M3uParserTest.parsesAllChannels"  # one method
 ```
 
+CI (`.github/workflows/ci.yml`) runs `testDebugUnitTest assembleSideload` on every pull request and on
+pushes to `main`.
+
 There is no emulator/instrumented test suite — only JVM unit tests under `app/src/test`. The pure
 pieces (`M3uParser`, `ChannelSearch`, `SavedPlaylists`, `Epg`, `XmltvParser`, and the
 `GuideGrid.kt` / `visibleChannels` / `recentChannels` / `zapPosition` / `isHlsUrl` / EPG-formatting helpers pulled out of the screens)
