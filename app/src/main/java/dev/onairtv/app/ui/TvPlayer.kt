@@ -1,6 +1,8 @@
 package dev.onairtv.app.ui
 
 import android.content.Context
+import android.os.Handler
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.annotation.OptIn
@@ -26,6 +28,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -35,6 +39,7 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -44,7 +49,11 @@ import dev.onairtv.app.R
 import dev.onairtv.app.data.Channel
 import dev.onairtv.app.data.DEFAULT_USER_AGENT
 
-internal enum class PlayerStatus { Loading, Playing, Failed }
+/** [Paused] is only for when another app has taken over the sound: live TV has no pause button. */
+internal enum class PlayerStatus { Loading, Playing, Paused, Failed }
+
+/** Playing for this long means a reconnect worked, so the next drop gets a full set of retries. */
+private const val STEADY_AFTER_MS = 30_000L
 
 /**
  * The one ExoPlayer, and what it's doing. The preview in the guide and the full screen share it, so
@@ -54,7 +63,16 @@ internal enum class PlayerStatus { Loading, Playing, Failed }
 @Stable
 class TvPlayer internal constructor(context: Context) {
 
-    internal val player = ExoPlayer.Builder(context).build().apply { playWhenReady = true }
+    internal val player = ExoPlayer.Builder(context)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(),
+            /* handleAudioFocus = */ true,
+        )
+        .build()
+        .apply { playWhenReady = true }
 
     /** The channel tuned to, or null when there's none or another is about to replace it. */
     internal var channel by mutableStateOf<Channel?>(null)
@@ -71,6 +89,13 @@ class TvPlayer internal constructor(context: Context) {
         private set
 
     private var triedAsHls = false
+    private var hasPlayed = false
+    private var retries = 0
+    /** When the current connection started playing, or 0 if it hasn't. */
+    private var playingSince = 0L
+    private var inBackground = false
+    private val handler = Handler(player.applicationLooper)
+    private val reconnect = Runnable { connectAgain() }
 
     init {
         player.addListener(object : Player.Listener {
@@ -84,6 +109,11 @@ class TvPlayer internal constructor(context: Context) {
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (channel == null) return // still the previous channel's stream
+                if (state == Player.STATE_READY) {
+                    hasPlayed = true
+                    if (playingSince == 0L) playingSince = SystemClock.elapsedRealtime()
+                }
+                if (status == PlayerStatus.Paused) return
                 when (state) {
                     Player.STATE_BUFFERING -> if (status != PlayerStatus.Failed) status = PlayerStatus.Loading
                     Player.STATE_READY -> status = PlayerStatus.Playing
@@ -91,15 +121,44 @@ class TvPlayer internal constructor(context: Context) {
                 }
             }
 
-            // Retries extension-less URLs as HLS once.
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (channel == null || playWhenReady) return
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
+                    handler.removeCallbacks(reconnect)
+                    status = PlayerStatus.Paused
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 val ch = channel ?: return
-                if (!triedAsHls && !isHlsUrl(ch.url)) {
-                    triedAsHls = true
-                    player.playChannel(ch, forceHls = true)
-                } else {
-                    status = PlayerStatus.Failed
-                    errorText = error.errorCodeName
+                // Nobody is watching, so don't keep the network busy: resume() connects again.
+                if (inBackground || status == PlayerStatus.Paused) return
+                if (playingSince != 0L && SystemClock.elapsedRealtime() - playingSince >= STEADY_AFTER_MS) {
+                    retries = 0
+                }
+                playingSince = 0L
+                val recovery = recoveryFrom(
+                    errorCode = error.errorCode,
+                    httpStatus = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode,
+                    hasPlayed = hasPlayed,
+                    retries = retries,
+                    canTryHls = !triedAsHls && !isHlsUrl(ch.url),
+                )
+                when (recovery) {
+                    is Recovery.Reconnect -> {
+                        retries++
+                        status = PlayerStatus.Loading
+                        handler.postDelayed(reconnect, recovery.delayMs)
+                    }
+                    Recovery.TryAsHls -> {
+                        triedAsHls = true
+                        retries = 0
+                        player.playChannel(ch, forceHls = true)
+                    }
+                    Recovery.GiveUp -> {
+                        status = PlayerStatus.Failed
+                        errorText = error.errorCodeName
+                    }
                 }
             }
         })
@@ -121,6 +180,7 @@ class TvPlayer internal constructor(context: Context) {
 
     /** Forgets the current channel ahead of a [tune]; its stream plays on until then. */
     internal fun clear() {
+        handler.removeCallbacks(reconnect)
         channel = null
         status = PlayerStatus.Loading
         errorText = null
@@ -139,10 +199,55 @@ class TvPlayer internal constructor(context: Context) {
     /** Connects to the current channel again, keeping the tracks picked for it. */
     internal fun reload() {
         val ch = channel ?: return
+        handler.removeCallbacks(reconnect)
         status = PlayerStatus.Loading
         errorText = null
         triedAsHls = false
+        hasPlayed = false
+        retries = 0
+        playingSince = 0L
         player.playChannel(ch, forceHls = false)
+    }
+
+    /** Picks a failed stream up again, as the same format. Live TV rejoins at what's on now. */
+    private fun connectAgain() {
+        if (player.isCurrentMediaItemLive || !player.isCurrentMediaItemSeekable) {
+            player.seekToDefaultPosition()
+        }
+        player.prepare()
+    }
+
+    /** Stops the picture and sound while the app is out of sight. */
+    internal fun pauseInBackground() {
+        inBackground = true
+        handler.removeCallbacks(reconnect)
+        player.pause()
+    }
+
+    /** Carries on after [pauseInBackground] or [PlayerStatus.Paused], from what's on now if it's live. */
+    internal fun resume() {
+        inBackground = false
+        if (channel != null) {
+            if (player.playerError != null) {
+                status = PlayerStatus.Loading
+                errorText = null
+                retries = 0
+                playingSince = 0L
+                connectAgain()
+            } else {
+                if (status == PlayerStatus.Paused) {
+                    status = if (player.playbackState == Player.STATE_READY) PlayerStatus.Playing
+                    else PlayerStatus.Loading
+                }
+                if (player.isCurrentMediaItemLive) player.seekToDefaultPosition()
+            }
+        }
+        player.play()
+    }
+
+    internal fun release() {
+        handler.removeCallbacks(reconnect)
+        player.release()
     }
 
     internal fun selectTrack(choice: TrackChoice) {
@@ -163,13 +268,13 @@ class TvPlayer internal constructor(context: Context) {
 internal fun rememberTvPlayer(): TvPlayer {
     val context = LocalContext.current
     val tv = remember { TvPlayer(context) }
-    DisposableEffect(tv) { onDispose { tv.player.release() } }
+    DisposableEffect(tv) { onDispose { tv.release() } }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, tv) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> tv.player.pause()
-                Lifecycle.Event.ON_START -> tv.player.play()
+                Lifecycle.Event.ON_STOP -> tv.pauseInBackground()
+                Lifecycle.Event.ON_START -> tv.resume()
                 else -> Unit
             }
         }
@@ -183,7 +288,7 @@ internal fun rememberTvPlayer(): TvPlayer {
 @OptIn(UnstableApi::class)
 @Composable
 internal fun TvVideo(tv: TvPlayer, size: PictureSize, modifier: Modifier = Modifier) {
-    val awake = tv.status != PlayerStatus.Failed
+    val awake = tv.status == PlayerStatus.Loading || tv.status == PlayerStatus.Playing
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { ctx ->

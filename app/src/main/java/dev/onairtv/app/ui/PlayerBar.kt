@@ -104,6 +104,11 @@ internal fun PlayerBar(
                     when (status) {
                         PlayerStatus.Loading ->
                             OneLine("Connecting…", MaterialTheme.typography.bodyMedium, muted)
+                        PlayerStatus.Paused -> OneLine(
+                            "Paused while another app plays sound. Press OK to resume.",
+                            MaterialTheme.typography.bodyMedium,
+                            muted,
+                        )
                         PlayerStatus.Failed -> OneLine(
                             "Channel unavailable" + (errorText?.let { " ($it)" } ?: ""),
                             MaterialTheme.typography.bodyMedium,
