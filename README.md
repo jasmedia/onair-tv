@@ -18,16 +18,19 @@ full-screen with remote-control zapping.
   again leaves the app.
 - Multiple saved playlists: **Playlists** (in the side menu) switches between them, adds new ones, sets a TV guide URL, or removes them (press ▶ on a playlist to reach those buttons).
 - Each playlist is cached on disk, so the app opens instantly and refreshes in the background.
-- Channel browser: groups with channel counts on the left (your other playlists are below them), and
-  one-line channel rows on the right. Notes in a name, like `(1080p)` or `[Geo-blocked]`, become
-  badges.
+- Channel browser: groups with channel counts on the left (your other playlists are below them). On
+  the right, a live preview of the channel you watched last, and below it the group's channels as a
+  TV guide. Notes in a name, like `(1080p)` or `[Geo-blocked]`, become badges.
+  - ▲/▼ move between channels and ◀/▶ between programmes, up to a day ahead. Back returns to now.
+  - OK opens the channel full screen; the preview's stream carries on without reconnecting.
+  - A group the guide has nothing for shows a plain list of channels instead.
 - Favorites: hold OK on a channel (in the list or while watching) to star it. Starred channels
   appear in the **★ Favorites** group.
 - Search: find channels by name across the whole playlist, and programmes by title in the TV guide,
   ignoring case and accents. Each word must match, in any order. Closing the
   keyboard goes on to the results.
-- TV guide: **now / next** with a progress bar in the player bar and its channel list, and what's on now in the channel browser, from
-  the XMLTV guide the playlist advertises (`url-tvg`) or one you enter yourself. Channels are
+- TV guide: **now / next** with a progress bar in the player bar and its channel list, and a
+  timeline with programme details in the channel browser, from the XMLTV guide the playlist advertises (`url-tvg`) or one you enter yourself. Channels are
   matched on `tvg-id`, then on display name; a channel the guide doesn't cover shows its groups as
   before. The guide is cached and refreshed every 6 hours.
 - Full-screen playback:
@@ -68,14 +71,17 @@ app/src/main/java/dev/onairtv/app/
     ├── SetupScreens.kt      # add/edit-playlist, loading, error screens
     ├── PlaylistsScreen.kt   # saved playlists: switch, add, set guide, remove
     ├── SideMenu.kt          # side menu around the browsing screens
-    ├── ChannelsScreen.kt    # groups + channel list (D-pad focus handling)
+    ├── ChannelsScreen.kt    # groups, beside the guide
+    ├── GuidePane.kt         # live preview, programme details, timeline (D-pad handling)
+    ├── GuideGrid.kt         # which programmes go where, and where the focus moves
     ├── SearchScreen.kt      # channel and programme search
     ├── CompactRows.kt       # one-line rows and badges
     ├── Focus.kt             # D-pad and Back helpers
     ├── Theme.kt             # colour themes → Material colours
     ├── ThemePicker.kt       # theme list with live preview
     ├── EpgUi.kt             # the now/next clock, row content, time formatting
-    ├── PlayerScreen.kt      # ExoPlayer, zapping, which panel is open
+    ├── TvPlayer.kt          # the ExoPlayer shared by the preview and the full screen
+    ├── PlayerScreen.kt      # full screen: zapping, which panel is open
     ├── PlayerBar.kt         # now/next bar with shortcuts and recent channels
     ├── PlayerChannelList.kt # groups + channels over the video
     ├── PlayerOptions.kt     # options panel
@@ -107,7 +113,7 @@ flowchart TB
         SETUP["SetupScreen /<br/>LoadingScreen / ErrorScreen"]
         PLS["PlaylistsScreen<br/>switch / add / remove"]
         CH["ChannelsScreen / SearchScreen<br/>groups, channels, programmes"]
-        PLAYER["PlayerScreen<br/>ExoPlayer, zapping, panels"]
+        PLAYER["TvPlayer / PlayerScreen<br/>ExoPlayer, zapping, panels"]
     end
 
     PL -- "download" --> REPO

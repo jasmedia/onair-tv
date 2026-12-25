@@ -3,7 +3,6 @@ package dev.onairtv.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,22 +15,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,7 +97,7 @@ internal fun groupCounts(
     return counts
 }
 
-/** The groups (and the other playlists) on the left, and the chosen group's channels. */
+/** The groups (and the other playlists) on the left, and the chosen group's channels in the guide. */
 @Composable
 internal fun ChannelsScreen(
     state: PlaylistState.Ready,
@@ -115,6 +110,7 @@ internal fun ChannelsScreen(
     activeUrl: String?,
     onPlaylistSelected: (SavedPlaylist) -> Unit,
     epg: EpgSource,
+    tv: TvPlayer,
     listState: LazyListState,
     focusUrl: String?,
     contentFocus: FocusRequester,
@@ -130,25 +126,33 @@ internal fun ChannelsScreen(
     }
     val counts = remember(state, favorites, recents) { groupCounts(state, favorites, recents) }
 
-    // Which row should get focus when this screen appears: the last watched channel, else the first.
-    val initialFocusIndex = remember(visible) {
-        visible.indexOfFirst { it.url == focusUrl }.takeIf { it >= 0 } ?: 0
+    // Opens on the last watched channel, else the first.
+    val focus = remember {
+        GuideFocus(visible.indexOfFirst { it.url == focusUrl }.coerceAtLeast(0))
     }
-    val initialFocus = remember { FocusRequester() }
+    val gridFocus = remember { FocusRequester() }
+    val playing = remember(state, focusUrl) { state.channels.firstOrNull { it.url == focusUrl } }
     val groupState = rememberLazyListState(
         (state.groups.indexOf(group) - 3).coerceAtLeast(0),
     )
 
     LaunchedEffect(Unit) {
-        if (visible.isNotEmpty()) {
-            val onScreen = listState.layoutInfo.visibleItemsInfo.any { it.index == initialFocusIndex }
-            if (!onScreen) listState.scrollToItem((initialFocusIndex - 3).coerceAtLeast(0))
-        }
-        delay(50) // let the row compose before focusing it
-        runCatching { (if (visible.isEmpty()) contentFocus else initialFocus).requestFocus() }
+        val onScreen = listState.layoutInfo.visibleItemsInfo.drop(1).dropLast(1).any { it.index == focus.row }
+        if (!onScreen) listState.scrollToItem((focus.row - 3).coerceAtLeast(0))
+        delay(50) // let the grid compose before focusing it
+        if (visible.isNotEmpty()) runCatching { gridFocus.requestFocus() }
+    }
+    // There's no grid to focus in an empty group, e.g. after its last favorite was removed.
+    LaunchedEffect(visible.isEmpty()) {
+        if (visible.isEmpty()) runCatching { contentFocus.requestFocus() }
     }
 
-    Row(Modifier.fillMaxSize().onBackKey { runCatching { menuFocus.requestFocus() } }) {
+    // Back returns to what's on now before it leaves for the menu.
+    val onBack = {
+        if (focus.time != null) focus.backToNow() else runCatching { menuFocus.requestFocus() }
+        Unit
+    }
+    Row(Modifier.fillMaxSize().onBackKey(onBack)) {
         // Groups (select with OK; moving focus alone doesn't switch groups).
         LazyColumn(
             state = groupState,
@@ -172,6 +176,8 @@ internal fun ChannelsScreen(
                     onClick = {
                         if (g != group) {
                             onGroupSelected(g)
+                            focus.row = 0
+                            focus.backToNow()
                             scope.launch { listState.scrollToItem(0) }
                         }
                     },
@@ -220,69 +226,25 @@ internal fun ChannelsScreen(
             }
         }
 
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(start = 6.dp, end = 24.dp, top = 24.dp)
-                .onKeyPress(Key.DirectionLeft) {
-                    focusManager.moveTo(contentFocus, FocusDirection.Left)
-                }
-                .keepsVerticalFocus(),
-        ) {
-            Row(
-                Modifier.padding(start = 11.dp, end = 11.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    group,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Clock(epg)
-            }
-            if (visible.isEmpty()) {
-                Text(
-                    emptyGroupMessage(group),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 11.dp),
-                )
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                itemsIndexed(visible, key = { _, ch -> ch.index }) { position, channel ->
-                    CompactChannelRow(
-                        channel = channel,
-                        number = position + 1,
-                        isFavorite = channel.url in favorites,
-                        epg = epg,
-                        onClick = { onPlay(visible, position) },
-                        onLongClick = { onToggleFavorite(channel) },
-                        modifier = if (position == initialFocusIndex) {
-                            Modifier.focusRequester(initialFocus)
-                        } else Modifier,
-                    )
-                }
-            }
-        }
+        GuidePane(
+            channels = visible,
+            group = group,
+            focus = focus,
+            listState = listState,
+            favorites = favorites,
+            onToggleFavorite = onToggleFavorite,
+            epg = epg,
+            tv = tv,
+            playing = playing,
+            onPlay = { onPlay(visible, it) },
+            onLeave = {
+                focus.backToNow()
+                focusManager.moveTo(contentFocus, FocusDirection.Left)
+            },
+            gridModifier = Modifier.focusRequester(gridFocus),
+            modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp),
+        )
     }
-}
-
-/** On its own so that a tick redraws just this. */
-@Composable
-private fun Clock(epg: EpgSource) {
-    Text(
-        formatClock(epg.clock.value),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 /** The two-line row of the channel list over the video. */

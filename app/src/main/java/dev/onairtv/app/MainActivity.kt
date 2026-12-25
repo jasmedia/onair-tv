@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import dev.onairtv.app.ui.SideMenuScaffold
 import dev.onairtv.app.ui.ThemePicker
 import dev.onairtv.app.ui.recentChannels
 import dev.onairtv.app.ui.rememberEpgClock
+import dev.onairtv.app.ui.rememberTvPlayer
 import dev.onairtv.app.ui.visibleChannels
 
 class MainActivity : ComponentActivity() {
@@ -116,6 +118,13 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
     val s = state
     val ready = s as? PlaylistState.Ready
     val current = playback
+
+    // One player for the preview and the full screen. The other screens let go of the stream, so a
+    // channel is never heard without being seen.
+    val tv = rememberTvPlayer()
+    val showsVideo = ready != null && !showSetup && (current != null || section == Section.Tv)
+    LaunchedEffect(showsVideo) { if (!showsVideo) tv.stop() }
+
     when {
         s is PlaylistState.NotConfigured || showSetup -> SetupScreen(
             onSubmit = { url, name, epgUrl ->
@@ -130,6 +139,7 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
 
         ready != null && current != null -> PlayerTheme {
             PlayerScreen(
+                tv = tv,
                 channels = current.channels,
                 position = current.position,
                 group = current.group,
@@ -215,6 +225,7 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
                             onPlaylistOpened()
                         },
                         epg = epg,
+                        tv = tv,
                         listState = channelListState,
                         focusUrl = focusUrl,
                         contentFocus = contentFocus,

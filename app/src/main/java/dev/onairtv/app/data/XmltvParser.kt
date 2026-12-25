@@ -28,7 +28,7 @@ import javax.xml.parsers.SAXParserFactory
  */
 object XmltvParser {
 
-    /** How far ahead to keep programmes. A day is plenty for "now / next". */
+    /** How far ahead to keep programmes. Also how far the guide's grid goes. */
     const val DEFAULT_HORIZON_MILLIS = 24L * 60 * 60 * 1000
 
     fun parse(
@@ -63,6 +63,17 @@ object XmltvParser {
             InputSource(StringReader(""))
     }
 }
+
+private val WHITESPACE = Regex("\\s+")
+
+/** Programmes that ended this recently are kept: the guide's grid starts on the last half hour. */
+private const val PAST_MILLIS = 30L * 60 * 1000
+
+/** A description is cut to about what the guide has room to show. */
+private const val MAX_DESCRIPTION = 240
+
+/** Descriptions stop being kept past this many characters in all, so a huge playlist still fits. */
+private const val MAX_DESCRIPTIONS_TOTAL = 6_000_000
 
 /** Unwraps a gzipped stream, leaving a plain one alone. */
 internal fun maybeGunzip(input: InputStream): InputStream {
@@ -117,6 +128,9 @@ private class XmltvHandler(
     private var programmeStart = 0L
     private var programmeStop = 0L
     private var title: String? = null
+    private var description: String? = null
+    /** Characters of description kept so far, over all programmes. */
+    private var described = 0
     private var text: StringBuilder? = null
 
     override fun startElement(uri: String?, localName: String?, qName: String, attrs: Attributes) {
@@ -140,8 +154,14 @@ private class XmltvHandler(
 
             "display-name" -> if (channelId != null) text = StringBuilder()
 
-            // Only the first title is kept, and <desc> never is.
+            // Only the first title and description are kept.
             "title" -> if (programmeKey != null && title == null) text = StringBuilder()
+
+            "desc" -> if (programmeKey != null && description == null && described < MAX_DESCRIPTIONS_TOTAL) {
+                text = StringBuilder()
+            } else {
+                skipDepth = depth
+            }
 
             else -> if (programmeKey != null || channelId != null) skipDepth = depth
         }
@@ -168,6 +188,7 @@ private class XmltvHandler(
                 // Guard: a second <title> collects no text, and must not erase the first.
                 finishText()?.let { title = it }
             }
+            "desc" -> finishText()?.let { description = shortened(it) }
         }
         depth--
     }
@@ -190,6 +211,11 @@ private class XmltvHandler(
         return value
     }
 
+    private fun shortened(value: String): String {
+        val line = value.replace(WHITESPACE, " ")
+        return if (line.length <= MAX_DESCRIPTION) line else line.take(MAX_DESCRIPTION - 1).trimEnd() + "…"
+    }
+
     private fun endChannel() {
         val id = channelId ?: return
         val key = epgIdKey(id)
@@ -209,7 +235,7 @@ private class XmltvHandler(
         val known = id != null && (id in wantedIds || byId.containsKey(id))
         val start = if (known) attrs.getValue("start")?.let { parseXmltvTime(it, zone) } else null
         val stop = if (start != null) attrs.getValue("stop")?.let { parseXmltvTime(it, zone) } else null
-        if (start == null || stop == null || stop <= now || start >= horizonEnd) {
+        if (start == null || stop == null || stop <= now - PAST_MILLIS || start >= horizonEnd) {
             skipDepth = depth
             return
         }
@@ -217,13 +243,19 @@ private class XmltvHandler(
         programmeStart = start
         programmeStop = stop
         title = null
+        description = null
     }
 
     private fun endProgramme() {
         val key = programmeKey ?: return
-        title?.let { byId.getOrPut(key) { ArrayList() } += Programme(programmeStart, programmeStop, it) }
+        title?.let {
+            byId.getOrPut(key) { ArrayList() } +=
+                Programme(programmeStart, programmeStop, it, description)
+            described += description?.length ?: 0
+        }
         programmeKey = null
         title = null
+        description = null
         text = null
     }
 }
