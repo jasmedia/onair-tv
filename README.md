@@ -1,10 +1,10 @@
 # OnAir TV: a minimal IPTV player for Google TV / Android TV
 
 An MVP IPTV player in the spirit of TiviMate. It loads any M3U playlist (including the
-[iptv-org](https://github.com/iptv-org/iptv) lists), shows channels by group and plays them
-full-screen with remote-control zapping.
+[iptv-org](https://github.com/iptv-org/iptv) lists), shows channels by group in a TV
+guide with a live preview, and plays them full-screen with remote-control zapping.
 
-![OnAir TV channel list on Google TV](docs/screenshot-channels.png)
+![OnAir TV guide with a live preview, on Google TV](docs/screenshot-guide.png)
 
 **Stack:** Kotlin · Jetpack Compose for TV (`androidx.tv:tv-material`) · Media3 ExoPlayer (HLS/DASH/TS) · OkHttp · Coil
 
