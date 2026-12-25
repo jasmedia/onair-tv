@@ -107,8 +107,10 @@ guides and search, and `ui/` has the screens and the player.
 **To release a version,** open the
 [Release workflow](https://github.com/jasmedia/onair-tv/actions/workflows/release.yml), press
 **Run workflow** and choose patch, minor or major. It raises the last released version, tests and signs
-the APK, and publishes it with a new tag. It needs two repository secrets: `KEYSTORE_BASE64` (the
-keystore, with its key under the alias `onairtv`) and `KEYSTORE_PASSWORD`.
+the APK, and publishes it with a new tag. It needs two secrets in the `release` environment:
+`KEYSTORE_BASE64` (the keystore, with its key under the alias `onairtv`) and `KEYSTORE_PASSWORD`.
+From v0.1.1 on, `gh attestation verify onair-tv.apk --repo jasmedia/onair-tv` checks that a download
+came from this workflow.
 
 **Before publishing to the Play Store,** remove the `PRESETS` in `SetupScreens.kt`. The app should
 ship as a pure player with no bundled channel links.

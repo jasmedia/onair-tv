@@ -20,23 +20,9 @@ android {
         versionName = releaseVersion ?: "dev"
     }
 
-    // The release key comes from the environment (see .github/workflows/release.yml). Without it,
-    // assembleRelease still works but its APK is unsigned.
-    val keystoreFile = System.getenv("KEYSTORE_FILE")
-    signingConfigs {
-        if (keystoreFile != null) {
-            create("release") {
-                storeFile = file(keystoreFile)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = "onairtv"
-                keyPassword = System.getenv("KEYSTORE_PASSWORD")
-            }
-        }
-    }
-
     buildTypes {
+        // Built unsigned: the release workflow signs it in a separate job, so Gradle never sees the key.
         release {
-            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
