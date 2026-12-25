@@ -37,8 +37,8 @@ profile doesn't cover our screens). Judge UI smoothness on that, never on a debu
 
 ## Running in the emulator
 
-**JDK:** Gradle 8.11.1 only runs on JDK ≤ 23. The Homebrew default (`openjdk`, 26) and Android Studio's
-bundled JBR (25) are both too new and fail with a bare version string as the error (e.g. `25.0.3`).
+**JDK:** Build with JDK 21, which the build and the Robolectric tests are verified on. Gradle 9.9.4
+itself also starts on Homebrew's default `openjdk` (27), but the tests haven't been run there.
 Use Homebrew's `openjdk@21` (installed, not linked). `local.properties` points at the SDK.
 
 ```bash
