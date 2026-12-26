@@ -178,3 +178,27 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.build.outputs.version }}
         run: gh release create "v$VERSION" onair-tv.apk --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
+
+  # The website reads the app's version when it's built, so build it again. The release is already out
+  # by now, so a problem here is only a warning.
+  website:
+    name: Update the website
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Rebuild the website
+        env:
+          DEPLOY_HOOK: ${{ secrets.WEBSITE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::warning::Set the WEBSITE_DEPLOY_HOOK secret to update the website after a release"
+            exit 0
+          fi
+          # Checks the status itself: some versions of curl report success when --fail meets --retry.
+          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --max-time 30 --retry 3 --request POST "$DEPLOY_HOOK" || true)"
+          if [ "$status" != 200 ]; then
+            echo "::warning::The website wasn't rebuilt (status $status), so it still shows the last version"
+          fi

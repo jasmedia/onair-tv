@@ -109,6 +109,8 @@ guides and search, and `ui/` has the screens and the player.
 **Run workflow** and choose patch, minor or major. It raises the last released version, tests and signs
 the APK, and publishes it with a new tag. It needs two secrets in the `release` environment:
 `KEYSTORE_BASE64` (the keystore, with its key under the alias `onairtv`) and `KEYSTORE_PASSWORD`.
+It then rebuilds [the website](https://onairtv.inferxgate.com), which shows the version, through the
+Cloudflare deploy hook in the repository secret `WEBSITE_DEPLOY_HOOK`.
 From v0.1.1 on, `gh attestation verify onair-tv.apk --repo jasmedia/onair-tv` checks that a download
 came from this workflow.
 
