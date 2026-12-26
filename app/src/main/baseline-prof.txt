@@ -1,0 +1,4 @@
+# Code for ART to compile when it next optimises the app (overnight, or `cmd package compile`).
+# Compose, tv-material and other libraries bring their own rules; these add all of our code.
+HSPLdev/onairtv/app/**->**(**)**
+Ldev/onairtv/app/**;

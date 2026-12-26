@@ -43,8 +43,9 @@ standing in for the playlist host. The ViewModel tests set `Dispatchers.Main` to
 To sideload onto a real Google TV: `adb connect <tv-ip>:5555` then `./gradlew installSideload` (see
 README for the developer-options / pairing steps). The `sideload` build type is `release` signed with
 the debug key: it isn't debuggable, so ART can precompile it. After each install run
-`adb shell cmd package compile -m speed -f dev.onairtv.app` (`speed-profile` isn't enough: the bundled
-profile doesn't cover our screens). Judge UI smoothness on that, never on a debug build.
+`adb shell cmd package compile -m speed -f dev.onairtv.app`, and judge UI smoothness on that, never on a
+debug build. An install compiles nothing by itself: Android does it later, when idle, from the APK's
+baseline profile. `app/src/main/baseline-prof.txt` adds all of our code to the libraries' own rules.
 
 ## Running in the emulator
 
