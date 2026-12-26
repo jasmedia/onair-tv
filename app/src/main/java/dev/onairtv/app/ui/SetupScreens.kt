@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
@@ -102,6 +103,8 @@ fun SetupScreen(
                 onValueChange = { epgUrl = it },
                 placeholder = "https://example.com/guide.xml.gz",
                 onDone = submit,
+                // The nearest button to the middle of this field is Cancel, which would drop the edit.
+                modifier = Modifier.focusProperties { down = firstFocus },
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -139,6 +142,7 @@ private fun UrlField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     onDone: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -156,7 +160,7 @@ private fun UrlField(
             imeAction = ImeAction.Done,
         ),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
