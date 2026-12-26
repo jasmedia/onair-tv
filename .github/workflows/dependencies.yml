@@ -1,0 +1,54 @@
+name: Dependencies
+
+# Tells GitHub which libraries the app ships with, so Dependabot can warn about vulnerable ones. GitHub
+# can't work that out from the Gradle files.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Gradle runs other people's code, so only the submit job, which doesn't run it, can write.
+permissions: {}
+
+concurrency:
+  group: dependencies-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    name: List the libraries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          dependency-graph: generate-and-upload
+          # Only what ends up in the released APK, not the build tools or test libraries.
+          dependency-graph-include-configurations: releaseRuntimeClasspath
+          validate-wrappers: true
+          cache-disabled: true
+          artifact-retention-days: 1
+
+  submit:
+    name: Send the list to GitHub
+    needs: list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # the dependency submission API needs it
+    steps:
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          dependency-graph: download-and-submit
+          cache-disabled: true
