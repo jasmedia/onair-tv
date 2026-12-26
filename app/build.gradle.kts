@@ -73,6 +73,11 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-android") {
+            because("Media3 1.11.2 asks for 33.3.1, which has CVE-2026-102554; remove once Media3 asks for a fixed one")
+        }
+    }
 
     // Networking + channel logos
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
