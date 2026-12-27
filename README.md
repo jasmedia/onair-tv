@@ -7,7 +7,7 @@
   A fast, minimal, open-source IPTV player for Google TV and Android TV.
 </p>
 
-![OnAir TV guide with a live preview, on Google TV](docs/screenshot-guide.png)
+![Illustration: a television showing the OnAir TV guide](docs/tv-guide.png)
 
 Give OnAir TV an M3U playlist and it becomes a proper TV: a guide with a live preview, instant
 channel zapping, and everything within reach of the D-pad.
@@ -26,6 +26,10 @@ channel zapping, and everything within reach of the D-pad.
 - 🗂️ **All your playlists together.** Save as many as you like and switch between them from the menu.
 - 🎨 **Six themes.** On air, Midnight, Pure black, Forest, Plum and Daylight, each previewed live as
   you move through the list.
+
+Here's the guide in the app:
+
+![OnAir TV guide with a live preview, on Google TV](docs/screenshot-guide.png)
 
 ## Your remote, while watching
 
