@@ -27,10 +27,6 @@ channel zapping, and everything within reach of the D-pad.
 - 🎨 **Six themes.** On air, Midnight, Pure black, Forest, Plum and Daylight, each previewed live as
   you move through the list.
 
-Here's the guide in the app:
-
-![OnAir TV guide with a live preview, on Google TV](docs/screenshot-guide.png)
-
 ## Your remote, while watching
 
 | Press | What happens |
