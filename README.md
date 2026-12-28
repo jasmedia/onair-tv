@@ -79,6 +79,12 @@ or pick a version from [Releases](https://github.com/jasmedia/onair-tv/releases)
    adb shell cmd package compile -m speed -f dev.onairtv.app
    ```
 
+**Updates** after that need no computer (in versions newer than v0.1.3). Once a day the app asks GitHub
+for the latest release, and a newer one shows up in the side menu as *Update to v…*. Press OK to install
+it. The first time, the TV asks you to allow OnAir TV to install apps. The app closes when the update is
+done, so open it again; your playlists and favorites stay. It may stutter a little until the TV has
+compiled the new version, which it does by itself when idle.
+
 Newer Google TV builds may ask for a pairing code. In that case, run `adb pair <ip>:<port>` with the
 code shown on the TV, then `adb connect`.
 
