@@ -28,6 +28,13 @@ always gives an unsigned APK: the workflow's `sign` job, the only one with the r
 `apksigner` and checks the certificate. Keep Gradle and repo code out of that job.
 Its last job has Cloudflare rebuild the website (the `onair-tv-website` repo), which shows the version;
 if that fails it only warns, as the release is already out.
+
+**Required before every release:** add the new version to the website's changelog, and merge that to the
+website's `main` before running `release.yml`, because the release rebuilds the site. The entry goes at the
+top of `src/data/changelog.ts` in the `onair-tv-website` repo (checked out next to this one): the version the
+release will get, the date, and what changed in words for people who watch TV with the app, not pull request
+titles. Without it the site only links to the version's notes on GitHub.
+
 `.github/workflows/dependencies.yml` sends the libraries in the release APK to GitHub on every push to
 `main`, for Dependabot alerts.
 
