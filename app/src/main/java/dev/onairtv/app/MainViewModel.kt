@@ -3,11 +3,13 @@ package dev.onairtv.app
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.onairtv.app.data.AppUpdate
 import dev.onairtv.app.data.Channel
 import dev.onairtv.app.data.EpgGuide
 import dev.onairtv.app.data.PlaylistRepository
 import dev.onairtv.app.data.SavedPlaylist
 import dev.onairtv.app.data.SavedPlaylists
+import dev.onairtv.app.data.Updater
 import dev.onairtv.app.ui.AppTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -31,9 +33,20 @@ sealed interface PlaylistState {
     data class Ready(val channels: List<Channel>, val groups: List<String>) : PlaylistState
 }
 
+/** A newer version of the app, and how far installing it has got. */
+data class UpdateState(val version: String, val step: UpdateStep)
+
+sealed interface UpdateStep {
+    data object Available : UpdateStep
+    data class Downloading(val percent: Int) : UpdateStep
+    data object Installing : UpdateStep
+    data class Failed(val message: String) : UpdateStep
+}
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = PlaylistRepository(app)
+    private val updater = Updater(app)
 
     private val _state = MutableStateFlow<PlaylistState>(PlaylistState.Loading)
     val state: StateFlow<PlaylistState> = _state.asStateFlow()
@@ -69,10 +82,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the channels are shown as a grid of tiles rather than a list. */
     val gridView: StateFlow<Boolean> = _gridView.asStateFlow()
 
+    private val _update = MutableStateFlow<UpdateState?>(null)
+    /** The newer version on offer, or null if there is none. */
+    val update: StateFlow<UpdateState?> = _update.asStateFlow()
+
     val lastChannelUrl: String? get() = repo.lastChannelUrl
 
     private var loadJob: Job? = null
     private var epgJob: Job? = null
+    private var updateJob: Job? = null
+    private var newRelease: AppUpdate? = null
+    /** The user was sent to the setting that lets this app install apps. */
+    private var awaitingInstallSetting = false
 
     init {
         val url = repo.playlistUrl
@@ -212,6 +233,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val updated = if (channel.url in current) current - channel.url else current + channel.url
         repo.favoriteUrls = updated
         _favorites.value = updated
+    }
+
+    /**
+     * Looks for a newer version. Called each time the app comes to the front, not from init, as a TV
+     * can keep the app in memory for days. Also goes on with an update once the user is back from
+     * allowing it.
+     */
+    fun onAppShown() {
+        if (updateJob?.isActive == true) return
+        if (awaitingInstallSetting) {
+            awaitingInstallSetting = false
+            if (updater.canInstall()) return installUpdate()
+        }
+        updateJob = viewModelScope.launch {
+            val found = updater.check() ?: return@launch
+            // Leaves a failure on show for the version it's about.
+            if (found.version != _update.value?.version) setUpdateStep(found, UpdateStep.Available)
+            newRelease = found
+        }
+    }
+
+    /** Downloads and installs the version in [update]. Android closes the app when it succeeds. */
+    fun installUpdate() {
+        val release = newRelease ?: return
+        val step = _update.value?.step
+        if (step is UpdateStep.Downloading || step == UpdateStep.Installing) return
+        if (!updater.canInstall() && updater.openInstallSetting()) {
+            awaitingInstallSetting = true
+            return
+        }
+        updateJob?.cancel()
+        setUpdateStep(release, UpdateStep.Downloading(0))
+        updateJob = viewModelScope.launch {
+            try {
+                updater.install(
+                    release,
+                    onProgress = { setUpdateStep(release, UpdateStep.Downloading(it)) },
+                    onDownloaded = { setUpdateStep(release, UpdateStep.Installing) },
+                )
+                // Still here, so Android is asking the user. If they say no, it stays on offer.
+                setUpdateStep(release, UpdateStep.Available)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                setUpdateStep(release, UpdateStep.Failed(e.readable()))
+            }
+        }
+    }
+
+    private fun setUpdateStep(release: AppUpdate, step: UpdateStep) {
+        _update.value = UpdateState(release.version, step)
     }
 
     private fun ready(channels: List<Channel>): PlaylistState.Ready {

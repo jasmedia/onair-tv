@@ -1,6 +1,7 @@
 package dev.onairtv.app
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -19,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Surface
@@ -88,6 +91,19 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
 
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val activeUrl by vm.activeUrl.collectAsStateWithLifecycle()
+
+    val update by vm.update.collectAsStateWithLifecycle()
+    LifecycleStartEffect(vm) {
+        vm.onAppShown()
+        onStopOrDispose { }
+    }
+    val context = LocalContext.current
+    val updateError = (update?.step as? UpdateStep.Failed)?.message
+    LaunchedEffect(updateError) {
+        if (updateError != null) {
+            Toast.makeText(context, "Couldn't update: $updateError", Toast.LENGTH_LONG).show()
+        }
+    }
 
     var section by rememberSaveable { mutableStateOf(Section.Tv) }
     val theme by vm.theme.collectAsStateWithLifecycle()
@@ -179,6 +195,8 @@ private fun OnAirTvApp(vm: MainViewModel, onPreviewTheme: (AppTheme?) -> Unit) {
                 onTheme = { showThemes = true },
                 gridView = gridView.takeIf { section == Section.Tv },
                 onGridView = vm::setGridView,
+                update = update,
+                onUpdate = vm::installUpdate,
                 contentFocus = contentFocus,
                 themeFocus = themeFocus,
                 menuFocus = menuFocus,

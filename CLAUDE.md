@@ -106,8 +106,8 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   attributes, then Kodi-style `url|User-Agent=...&Referer=...` suffixes on the stream URL itself.
 - **`PlaylistRepository`** (`data/PlaylistRepository.kt`) owns both the disk cache (one file per
   playlist, `filesDir/playlists/<sha256(url)>.m3u`) and `SharedPreferences` (saved playlists, current
-  playlist URL, last-watched channel URL, favorite channel URLs). It's the only place that talks to
-  `OkHttpClient` or touches `Context`. On first run after upgrading it migrates the old single
+  playlist URL, last-watched channel URL, favorite channel URLs). It and `Updater` are the only places
+  that talk to `OkHttpClient`. On first run after upgrading it migrates the old single
   `playlist_url` + `filesDir/playlist.m3u` into the saved list.
 - **Multiple playlists.** Saved playlists are an ordered `List<SavedPlaylist>` (name + URL, keyed by
   URL), stored as `name<TAB>url` lines by `SavedPlaylists` (a pure object, under test).
@@ -203,6 +203,14 @@ Single-module app (`:app`), no DI framework — one `PlaylistRepository` is inst
   tick recomposes ~10 visible rows instead of the whole tree. `PlayerBar` looks its own
   programme up internally for the same reason — reading the clock in `PlayerScreen` would recompose
   the `AndroidView` every 30 s.
+- **Updates.** `Updater` (`data/Updater.kt`) asks GitHub for the latest release, at most once a day
+  (the last reply is kept, so an update stays on offer), and streams its APK into a `PackageInstaller`
+  session. `parseRelease` / `isNewerVersion` / `isUpdateCheckDue` (`AppUpdate.kt`) are the rules, under
+  test. It relies on the release workflow's `vX.Y.Z` tags and `.apk` asset. `dev` builds never check, as
+  releases have another key; to try it, build with `VERSION_NAME` set and point `LATEST_RELEASE` at a
+  local server. `MainViewModel.onAppShown` checks on every activity start, and goes on with an update
+  after the user has allowed installs. A successful install kills the app. Google Play forbids
+  self-updating, so a Play build must leave this out, with its two permissions.
 - **Themes.** `AppTheme` (`ui/Theme.kt`) is an enum of small `Palette`s that `colorScheme()` maps onto
   Material roles; its `id` is stored in `SharedPreferences`, so never change one. Take colours from
   `MaterialTheme.colorScheme` rather than hardcoding them, and use `ThemedButton` /

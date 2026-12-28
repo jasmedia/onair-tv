@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import dev.onairtv.app.UpdateState
+import dev.onairtv.app.UpdateStep
 
 /** The screens the side menu switches between. */
 enum class Section { Search, Tv, Playlists }
@@ -57,7 +59,7 @@ private val MenuWidth = 176.dp
  *
  * [contentFocus] is where ▶ goes; each screen attaches it to something. [themeFocus] is the Theme
  * item, for giving focus back when the picker closes. [gridView] is how the channels are shown now, or
- * null on the screens where that can't be switched.
+ * null on the screens where that can't be switched. [update] is the newer version on offer, if any.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -67,6 +69,8 @@ internal fun SideMenuScaffold(
     onTheme: () -> Unit,
     gridView: Boolean?,
     onGridView: (Boolean) -> Unit,
+    update: UpdateState?,
+    onUpdate: () -> Unit,
     contentFocus: FocusRequester,
     themeFocus: FocusRequester,
     menuFocus: FocusRequester,
@@ -142,6 +146,13 @@ internal fun SideMenuScaffold(
                 onClick = onTheme,
                 modifier = Modifier.focusRequester(themeFocus),
             )
+            if (update != null) MenuItem(
+                label = update.label,
+                icon = UpdateIcon,
+                selected = false,
+                open = open,
+                onClick = onUpdate,
+            )
             Spacer(Modifier.weight(1.3f))
         }
     }
@@ -166,6 +177,14 @@ private fun MenuItem(
     }
 }
 
+private val UpdateState.label: String
+    get() = when (step) {
+        UpdateStep.Available -> "Update to v$version"
+        is UpdateStep.Downloading -> "Updating… ${step.percent}%"
+        UpdateStep.Installing -> "Installing…"
+        is UpdateStep.Failed -> "Retry update"
+    }
+
 private val Section.label: String
     get() = when (this) {
         Section.Search -> "Search"
@@ -186,6 +205,7 @@ private val PlaylistsIcon = strokeIcon("Playlists", "M4,6 H20 M4,12 H20 M4,18 H1
 private val GridIcon = strokeIcon("Grid", "M4,4 H10 V10 H4 Z M14,4 H20 V10 H14 Z M4,14 H10 V20 H4 Z M14,14 H20 V20 H14 Z")
 private val ListIcon = strokeIcon("List", "M4,6 H4.01 M9,6 H20 M4,12 H4.01 M9,12 H20 M4,18 H4.01 M9,18 H20")
 private val ThemeIcon = strokeIcon("Theme", "M3,12 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 M12,3 V21 M12,8 L19,6.5 M12,13 H21 M12,18 L18,18.5")
+private val UpdateIcon = strokeIcon("Update", "M12,4 V15 M7,10.5 L12,15.5 L17,10.5 M5,20 H19")
 
 /** Drawn here rather than taken from material-icons, which isn't a dependency. */
 private fun strokeIcon(name: String, path: String): ImageVector =
